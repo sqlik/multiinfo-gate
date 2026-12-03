@@ -33,6 +33,10 @@ Od wersji 1.13 bramka przechowuje rozsyłkę z terminem do chwili przekazania do
 aplikacja może ją anulować. Rozsyłka z terminem otrzymuje nowe stany `scheduled` i `overdue`, opisane
 w rozdziale 5.2, a anulowanie opisuje rozdział 5.5.
 
+Od wersji 1.15 SMS z prefiksem grupy SMS należy do klucza, w ramach którego utworzono grupę.
+Pozostałe klucze nie otrzymują go w powiadomieniu `message.received` i nie widzą go w odczycie.
+Zasady przedstawia rozdział 5a.
+
 Dokument opisuje każde wywołanie w tym samym układzie: przeznaczenie, pełne żądanie w siedmiu
 wariantach do wyboru zakładką (curl, surowy HTTP, PHP, Python, Node.js, PowerShell, C#),
 odpowiedź oraz błędy tego wywołania wraz z zalecanym postępowaniem. To samo API opisuje plik
@@ -552,7 +556,7 @@ utworzenie rozsyłki (rozdział 5.1).
 | 400 | `service_required` | klucz nie ma usługi domyślnej, a `serviceId` nie podano | podać `serviceId` |
 | 400 | `valid_to_in_past`, `valid_to_too_far` | `validTo` w przeszłości albo dalej niż 72 godziny | poprawić `validTo` |
 | 400 | `in_reply_to_single` | `inReplyTo` podano razem z listą odbiorców | odpowiadać jednemu odbiorcy naraz |
-| 400 | `in_reply_to_unknown` | wskazanej wiadomości przychodzącej nie ma w tej usłudze | sprawdzić identyfikator `in_...` oraz `serviceId` |
+| 400 | `in_reply_to_unknown` | wskazanej wiadomości przychodzącej nie ma w tej usłudze albo należy ona do grupy SMS innego klucza | sprawdzić identyfikator `in_...` oraz `serviceId` |
 | 400 | `in_reply_to_recipient` | odbiorca odpowiedzi to ktoś inny niż nadawca wskazanej wiadomości | wysłać odpowiedź na numer nadawcy; `message` go podaje |
 | 400 | `link_domain_not_allowed` | `linkDomain` wskazuje domenę skracacza, która nie jest przypisana do klucza | użyć domeny z `links.domains` w odpowiedzi `GET /v1/key` albo pominąć pole |
 | 403 | `service_not_allowed` | usługa spoza uprawnień klucza | użyć usługi przypisanej do klucza |
@@ -1632,6 +1636,14 @@ Pierwszy to powiadomienie `message.received` (rozdział 6) do każdego klucza, k
 odbiór. Drugi to odczyt opisany niżej. Odczyt nie wymaga włączonego odbioru. Wystarczy, że klucz
 ma dostęp do usługi.
 
+Wyjątkiem jest SMS z prefiksem grupy SMS od nadawcy uprawnionego w tej grupie. Od wersji 1.15 taki
+SMS należy do klucza, w ramach którego utworzono grupę. Powiadomienie `message.received` otrzymuje
+wyłącznie ten klucz i tylko on widzi SMS w odczycie. Dla pozostałych kluczy taki SMS wygląda jak
+wiadomość nieistniejąca. Nie występuje na liście, odczyt po identyfikatorze kończy się błędem
+`404 inbound_not_found`, a odpowiedź z polem `inReplyTo` błędem `400 in_reply_to_unknown`. SMS-y
+odebrane przed aktualizacją widzą wszystkie klucze. Zasady przynależności przedstawia rozdział 5a.4
+[Integracji z aplikacjami](integracje.md#5a4-przynaleznosc-sms-a-do-klucza-grupy).
+
 Bramka odpytuje Multiinfo o wiadomości tylko z tych usług, dla których odbiór ma włączony choć jeden
 czynny klucz z adresem webhooka. Dopóki żaden klucz nie odbiera, wiadomości czekają po stronie
 Multiinfo.
@@ -1736,7 +1748,8 @@ Parametry zapytania (wszystkie opcjonalne):
 | `offset` | liczba pominiętych wyników od początku listy |
 
 **Odpowiedź `200`:** `{ "data": [ ... ], "hasMore": true }`. Obiekty wyglądają jak w punkcie
-5a.2 i są ułożone od najnowszej.
+5a.2 i są ułożone od najnowszej. Lista nie zawiera SMS-ów należących do grupy SMS innego klucza.
+Strony i pole `hasMore` dotyczą wyłącznie wiadomości widocznych dla klucza.
 
 ### 5a.2. Jedna wiadomość: `GET /v1/inbound/{id}`
 
@@ -1844,7 +1857,7 @@ Parametry zapytania (wszystkie opcjonalne):
 
 | HTTP | `error.code` | Przyczyna | Postępowanie |
 |---|---|---|---|
-| 404 | `inbound_not_found` | brak wiadomości albo wiadomość z usługi spoza klucza | sprawdzić identyfikator z powiadomienia |
+| 404 | `inbound_not_found` | brak wiadomości, wiadomość z usługi spoza klucza albo SMS należący do grupy SMS innego klucza | sprawdzić identyfikator z powiadomienia |
 
 ### 5a.3. Odpowiedź w wątku
 
@@ -1852,7 +1865,9 @@ Parametry zapytania (wszystkie opcjonalne):
 Bramka przekazuje Multiinfo identyfikator tej wiadomości (`smsInId`). Odczyt
 `GET /v1/messages/{id}` i powiadomienia o tej wysyłce zwracają `inReplyTo`. Wiadomość
 przychodząca musi pochodzić z tej samej usługi, z której wysyłana jest odpowiedź. Odpowiedź ma jednego
-odbiorcę: nadawcę tej wiadomości (pole `from` z `message.received`).
+odbiorcę: nadawcę tej wiadomości (pole `from` z `message.received`). Odpowiedź na SMS należący do
+grupy SMS innego klucza kończy się błędem `in_reply_to_unknown`, tak jak odpowiedź na wiadomość
+nieistniejącą.
 
 === "curl"
 
@@ -2951,7 +2966,8 @@ Przykład `link.opened` dla odbiorcy rozsyłki:
 Powiadomienie `message.received` zawiera treść zawsze, także gdy konto nie przechowuje treści.
 To jedyna chwila, w której aplikacja może ją otrzymać. Odbiór włącza się dla klucza w panelu, polem
 „Odbiera wiadomości przychodzące”. Kilka kluczy z dostępem do tej samej usługi może odbierać
-jednocześnie. Każdy otrzymuje własne powiadomienie.
+jednocześnie. Każdy otrzymuje własne powiadomienie. Wyjątkiem jest SMS z prefiksem grupy SMS,
+który od wersji 1.15 otrzymuje wyłącznie klucz grupy, zgodnie z rozdziałem 5a.
 
 ### 6.3. Ponowienia i kolejność
 
@@ -3032,7 +3048,7 @@ użytkownikowi końcowemu.
 | 400 | `valid_to_in_past`, `valid_to_too_far` | `validTo` w przeszłości albo dalej niż 72 godziny | poprawić `validTo` |
 | 400 | `start_at_in_past` | `startAt` rozsyłki w przeszłości | poprawić `startAt` albo pominąć |
 | 400 | `start_at_too_far` | `startAt` rozsyłki później niż 30 dni od chwili wysyłki | wybrać bliższy termin |
-| 400 | `in_reply_to_unknown` | `inReplyTo` wskazuje wiadomość, której nie ma w tej usłudze | użyć identyfikatora z `message.received` tej samej usługi |
+| 400 | `in_reply_to_unknown` | `inReplyTo` wskazuje wiadomość, której nie ma w tej usłudze albo która należy do grupy SMS innego klucza | użyć identyfikatora z `message.received` tej samej usługi |
 | 400 | `in_reply_to_single` | `inReplyTo` razem z listą odbiorców | jeden odbiorca |
 | 400 | `in_reply_to_recipient` | odbiorca odpowiedzi to nie nadawca wskazanej wiadomości | w `to` podać `from` z `message.received` |
 | 400 | `invalid_query` | `since` albo `until` nie są datami ISO 8601, albo parametr zapytania podano więcej niż raz | poprawić parametry zapytania |

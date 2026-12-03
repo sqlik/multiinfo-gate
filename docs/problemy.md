@@ -365,14 +365,17 @@ Dziennik grupy zawiera wpis „błąd” z tą samą przyczyną, gdy uprawniony 
 przed aktualizacją trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
 administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla grupy.
 
+![Strona grupy w stanie „błąd konfiguracji”: ostrzeżenie z przyczyną „grupa bez prefiksu” i odnośnikiem do dokumentacji, wiersz Prefiks z informacją, że grupa nie działa, oraz wpis „błąd” w dzienniku](obrazki/grupa-blad-prefiksu.png)
+
 Od wersji 1.15 prefiks jest obowiązkowy w każdej grupie i musi być unikalny w bramce. Dzięki temu
 SMS z prefiksem grupy trafia wyłącznie do klucza API tej grupy. Grupa zapisana przed aktualizacją,
 która nie spełnia tych zasad, nie działa do chwili poprawienia prefiksu. Pozostałe ustawienia
-grupy, w tym listy nadawców i odbiorców, pozostają bez zmian.
+grupy, w tym listy nadawców i odbiorców, pozostają bez zmian. W tym samym stanie jest kopia grupy
+utworzona przyciskiem **Utwórz kopię**, ponieważ kopia nie przejmuje prefiksu.
 
 | Przyczyna | Znaczenie | Rozwiązanie |
 |---|---|---|
-| grupa bez prefiksu | grupa przyjmowała każdy SMS od uprawnionego nadawcy | ustawić prefiks w formularzu grupy i przekazać go nadawcom |
+| grupa bez prefiksu | grupa przyjmowała dotąd każdy SMS od uprawnionego nadawcy albo jest kopią innej grupy | ustawić prefiks w formularzu grupy i przekazać go nadawcom |
 | prefiks zawiera dwukropek | dwukropek kończy prefiks w SMS-ie, dlatego nie może być jego częścią | usunąć dwukropek z prefiksu w formularzu grupy |
 | prefiks niezgodny z zasadami grupy | prefiks zawiera spację albo znak niewidoczny, przekracza 20 znaków albo w trybie „Nadawca z systemu” liczy mniej niż 5 znaków | ustawić poprawny prefiks w formularzu grupy |
 | prefiks używany przez grupę o podanej nazwie | ten sam prefiks zachowała inna grupa | ustawić w formularzu nowy prefiks albo usunąć grupę |

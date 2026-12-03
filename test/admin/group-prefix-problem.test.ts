@@ -114,6 +114,9 @@ describe('grupa z problemem prefiksu w panelu', () => {
     expect(detail).toContain('grupa bez prefiksu');
     expect(detail).toContain('problemy/#grupa-prefiks');
     expect(detail).toContain(`href="/integracje/${id}/edytuj"`);
+    // Od 1.15 grupa bez prefiksu nie przyjmuje żadnego SMS-a, dlatego wiersz „Prefiks” nie obiecuje „każdego SMS-a”.
+    expect(detail).not.toContain('każdy SMS od uprawnionego numeru');
+    expect(detail).toContain('brak, grupa nie działa do chwili ustawienia prefiksu');
   });
 
   it('duplikat grupy innego konta: przyczyna podaje nazwę grupy, która zachowała prefiks', async () => {

@@ -536,7 +536,9 @@ aplikacja ma otrzymywać powiadomienia o doręczeniu (opis w `docs/api.md`, rozd
 Pole **Odbiera wiadomości przychodzące** włącza dla klucza odbiór SMS-ów od abonentów. Bramka
 zaczyna wtedy odpytywać Multiinfo o wiadomości z usług klucza i przekazuje każdą powiadomieniem
 `message.received` na adres webhooka. Pole wymaga adresu webhooka. Kilka kluczy z dostępem do tej
-samej usługi może odbierać naraz. Odbiór uruchamiają także integracje z SMS-a nasłuchujące
+samej usługi może odbierać naraz. Od wersji 1.15 SMS z prefiksem grupy SMS otrzymuje wyłącznie
+klucz grupy, zgodnie z rozdziałem 5a.4 [Integracji z aplikacjami](integracje.md#5a4-przynaleznosc-sms-a-do-klucza-grupy).
+Odbiór uruchamiają także integracje z SMS-a nasłuchujące
 odebranych SMS-ów oraz grupy SMS. Bramka przestaje odpytywać o usługę, gdy nie odbiera jej już żaden
 klucz ani żadna integracja.
 

@@ -201,7 +201,10 @@ export const smsGroupConfigSchema = z.object({
   members: z.array(groupMemberSchema).max(GROUP_LIMITS.members),
   /** Nadpisy uprawnione w trybie `system`; grupy zapisane przed 1.14 nie mają tego pola i wczytują się z pustą listą. */
   origs: z.array(groupOrig).max(GROUP_LIMITS.origs).default([]),
-  /** Słowo na początku SMS-a wybierające grupę; puste = każdy SMS od uprawnionego numeru (poza trybem `system`). */
+  /**
+   * Słowo na początku SMS-a wybierające grupę. Od 1.15 obowiązkowe: schemat odczytu nadal przyjmuje pusty prefiks
+   * i dwukropek z grup sprzed aktualizacji, a taka grupa nie działa (`prefixProblem`).
+   */
   prefix: z.string().max(GROUP_LIMITS.prefix).regex(/^\S*$/, 'prefiks bez białych znaków'),
   text: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('body') }),

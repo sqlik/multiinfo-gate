@@ -165,7 +165,9 @@ const POLA_WIADOMOSCI: Record<string, JsonSchema> = {
     type: 'string',
     pattern: '^in_[A-Za-z0-9_]{1,40}$',
     description: 'Identyfikator wiadomości przychodzącej, na którą to jest odpowiedź. Wolno go podać tylko przy jednym'
-      + ' odbiorcy, którym jest nadawca tamtej wiadomości, i w tej samej usłudze, z której przyszła.',
+      + ' odbiorcy, którym jest nadawca tamtej wiadomości. Odpowiedź musi korzystać z usługi, z której przyszła tamta'
+      + ' wiadomość. SMS należący do grupy SMS innego klucza kończy się błędem in_reply_to_unknown, tak jak wiadomość'
+      + ' nieistniejąca.',
     example: 'in_7b3d9f2a1c',
   },
   requestedBy: {
@@ -1516,7 +1518,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
           summary: 'Lista wiadomości przychodzących',
           description: 'Zwraca wiadomości odebrane od abonentów w usługach, do których klucz ma dostęp, od'
             + ' najnowszej. Odczyt nie wymaga subskrypcji powiadomień. Strona ma domyślnie 25 pozycji,'
-            + ' najwyżej 200.',
+            + ' najwyżej 200. Lista nie zawiera SMS-ów należących do grupy SMS innego klucza. Strony i pole'
+            + ' hasMore dotyczą wyłącznie wiadomości widocznych dla klucza.',
           security: KLUCZ,
           parameters: [
             {
@@ -1592,8 +1595,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości, wiadomość innego konta albo z usługi spoza uprawnień klucza; bramka nie rozróżnia'
-                + ' tych sytuacji',
+              'Brak wiadomości, wiadomość innego konta, z usługi spoza uprawnień klucza albo SMS należący do grupy'
+                + ' SMS innego klucza; bramka nie rozróżnia tych sytuacji',
               'inbound_not_found',
               'Nie znaleziono wiadomości przychodzącej o tym identyfikatorze.',
             ),

@@ -170,7 +170,7 @@ describe('formularz SMS do grupy', () => {
     expect(simple).toContain('name="maxParts" type="number" min="1" max="9" value="3"');
     expect(simple).toContain('name="overflow" value="reject" checked');
     const detail = (await get(`/integracje/${id}`)).body;
-    expect(detail).toContain('bez prefiksu: każdy SMS od uprawnionego numeru');
+    expect(detail).toContain('brak, grupa nie działa do chwili ustawienia prefiksu');
     expect(detail).toContain('nadmiar: odrzucenie');
   });
   it('lista: zakładka „Do grupy” i filtr rodzaj=grupa', async () => {
