@@ -7,7 +7,7 @@ import { checkMailbox } from '../../worker/mail-in.ts';
 import { mailConfigToValues, mailFormToConfig, mailFormValues, mailWarnings, needsAdvanced, sampleMail, type MailFormValues } from '../mail-form.ts';
 import { mailFormPage, type MailConnection, type MailFormOptions } from '../views/integration-mail.ts';
 import { groupConfigToValues, groupFormToConfig, groupFormValues, groupNeedsAdvanced, groupSampleEvent, type GroupFormValues } from '../group-form.ts';
-import { groupFormPage, type GroupFormOptions } from '../views/integration-group.ts';
+import { GROUP_MODE_LABELS, groupFormPage, type GroupFormOptions } from '../views/integration-group.ts';
 import { catalogFor, presetById, presetsFor, type Preset } from '../../integrations/presets/index.ts';
 import { buildPowerAutomateConnector, connectorAddress } from '../../api/power-automate.ts';
 import { keyUsable } from '../../api/submit.ts';
@@ -688,7 +688,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
         deps.receiver?.refresh({ retryAccount: accountId });
         deps.audit.record({
           actor: actorOf(request.adminUserId), action: 'integracja.utworzenie', target: `integracja:${id}`,
-          meta: { nazwa: v.name, rodzaj: kind, ustawienie: preset.id, klucz: keyId, wlaczona: v.enabled, sekrety: [] },
+          meta: { nazwa: v.name, rodzaj: kind, ustawienie: preset.id, klucz: keyId, wlaczona: v.enabled, sekrety: [], tryb: GROUP_MODE_LABELS[config.mode] },
           ip: request.ip,
         });
         render.flash(request, 'ok', `Grupa ${v.name} utworzona.`);
@@ -854,9 +854,12 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
         }, now());
         deps.receiver?.refresh({ retryAccount: accountId });
         const after = deps.integrations.get(row.id)!;
+        // Zmiana trybu zmienia, kto może pisać do grupy, dlatego wpis podaje oba tryby słowami, a nie tylko nazwę pola.
+        const before = (row.config as SmsGroupConfig).mode;
+        const modeChange = before === config.mode ? {} : { poprzedni_tryb: GROUP_MODE_LABELS[before], tryb: GROUP_MODE_LABELS[config.mode] };
         deps.audit.record({
           actor: actorOf(request.adminUserId), action: 'integracja.edycja', target: `integracja:${row.id}`,
-          meta: { nazwa: v.name, pola: changedFields(row, after) }, ip: request.ip,
+          meta: { nazwa: v.name, pola: changedFields(row, after), ...modeChange }, ip: request.ip,
         });
         render.flash(request, 'ok', `Grupa ${v.name} zapisana.`);
         reply.redirect(`/integracje/${row.id}`, 302);

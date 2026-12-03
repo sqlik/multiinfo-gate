@@ -76,3 +76,17 @@ describe('„Sprawdź” wymaga tych samych warunków co zapis', () => {
     });
   }
 });
+
+describe('tryb grupy w dzienniku zdarzeń panelu', () => {
+  const lastAudit = () => h.audit.list(1, 0)[0]!;
+  it('utworzenie zapisuje tryb, a edycja zapisuje tryb wyłącznie przy jego zmianie', async () => {
+    await create({ ...SYS });
+    expect(lastAudit()).toMatchObject({ action: 'integracja.utworzenie', meta: { tryb: 'Nadawca z systemu' } });
+    const id = groupRow().id;
+    expect((await post(`/integracje/${id}/edytuj`, formBody({ ...SYS, prefix: 'kod7320' }))).statusCode).toBe(302);
+    expect(lastAudit().action).toBe('integracja.edycja');
+    expect(lastAudit().meta).not.toHaveProperty('tryb');
+    expect((await post(`/integracje/${id}/edytuj`, formBody({ mode: 'closed', members: '601000005\n601000006', senders: '' }))).statusCode).toBe(302);
+    expect(lastAudit()).toMatchObject({ action: 'integracja.edycja', meta: { poprzedni_tryb: 'Nadawca z systemu', tryb: 'Grupa zamknięta' } });
+  });
+});

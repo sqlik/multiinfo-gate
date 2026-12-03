@@ -1,4 +1,4 @@
-import { GROUP_LIMITS } from '../../integrations/config.ts';
+import { GROUP_LIMITS, GROUP_MODES, type GroupMode } from '../../integrations/config.ts';
 import { SYSTEM_CONFIRM_NOTE } from '../../integrations/group/confirm.ts';
 import type { SmsGroupPreview } from '../../integrations/pipeline.ts';
 import type { GroupFormValues } from '../group-form.ts';
@@ -15,6 +15,9 @@ export interface GroupFormOptions {
 
 const hint = (text: string) => `<div class="hint">${esc(text)}</div>`;
 const MEMBER_HINT = 'Jeden numer w wierszu, po numerze opcjonalna nazwa, np. 601 000 001 Anna Nowak';
+/** Nazwy trybów grupy w formularzu i w dzienniku zdarzeń panelu. */
+export const GROUP_MODE_LABELS: Record<GroupMode, string> = { lists: 'Osobne listy', closed: 'Grupa zamknięta', system: 'Nadawca z systemu' };
+
 /** Spec 6.1: ostrzeżenie trybu „Nadawca z systemu” bezpośrednio pod wyborem trybu. */
 const SYSTEM_WARNING = 'Nadpis nie potwierdza tożsamości nadawcy. Sieć komórkowa sprawdza kartę SIM telefonu, ale nie sprawdza nadpisu. Każdy, kto zna nadpis, może go ustawić w dowolnej bramce SMS i wysłać wiadomość na numer bramki. Przed rozesłaniem cudzej wiadomości na koszt konta chroni wyłącznie prefiks, którego nie znają osoby postronne.';
 
@@ -41,7 +44,7 @@ function sectionWho(v: GroupFormValues): string {
     <summary>Kto i do kogo</summary>
     <div class="field">
       <label>Tryb grupy</label>
-      <div class="choices">${radio('mode', 'lists', v.mode, 'Osobne listy')}${radio('mode', 'closed', v.mode, 'Grupa zamknięta')}${radio('mode', 'system', v.mode, 'Nadawca z systemu')}</div>
+      <div class="choices">${GROUP_MODES.map((m) => radio('mode', m, v.mode, GROUP_MODE_LABELS[m])).join('')}</div>
       ${hint('Osobne listy: wskazane numery piszą, inne numery odbierają. Grupa zamknięta: jedna lista członków, każdy pisze do pozostałych. Nadawca z systemu: aplikacja wysyła SMS z nadpisem, na przykład przez Twilio, a bramka rozsyła go do listy odbiorców.')}
     </div>
     <div data-show="mode=system">
