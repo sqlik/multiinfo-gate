@@ -22,6 +22,11 @@ export interface IntegrationView {
   accountName: string;
   presetName: string;
   counts: { sent: number; errors: number };
+  /**
+   * Błędy z ostatniej doby po ostatniej zmianie integracji w panelu (zapis, włączenie, wyłączenie). Wyznaczają stan
+   * „błąd”: poprawa w formularzu zdejmuje go od razu, a licznik `counts.errors` nadal obejmuje całą dobę.
+   */
+  openErrors: number;
   lastEvent: IntegrationEventRow | null;
   /** Stan skrzynki pocztowej; null dla webhooków i skrzynki bez stanu. */
   mailbox: MailInState | null;
@@ -97,7 +102,7 @@ function stateCell(v: IntegrationView): string {
   if (v.prefixProblem) return BROKEN_STATE;
   if (v.row.kind === 'mail_in') return mailboxStateCell(v);
   if (v.row.enabled === 0) return '<span class="st"><span class="dot dot-dim"></span>wyłączona</span>';
-  if (v.counts.errors > 0) return '<span class="st"><span class="dot dot-fail"></span>błąd</span>';
+  if (v.openErrors > 0) return '<span class="st"><span class="dot dot-fail"></span>błąd</span>';
   return '<span class="st"><span class="dot dot-ok"></span>włączona</span>';
 }
 

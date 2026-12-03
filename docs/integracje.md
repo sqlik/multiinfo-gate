@@ -55,10 +55,12 @@ administratora (rozdział 9).
 
 ## 2. Dodanie integracji w panelu
 
-Ekran **Integracje** w grupie „Konfiguracja” pokazuje listę integracji. Przy każdej widać
-kierunek, ustawienie, klucz, stan (włączona, wyłączona albo błąd w ostatniej dobie), ostatnie
-zdarzenie i liczniki z ostatniej doby. Plakietka przy pozycji w menu liczy integracje, które
-w ostatniej dobie miały błąd.
+Ekran **Integracje** w grupie „Konfiguracja” pokazuje listę integracji. Lista podaje przy każdej
+integracji kierunek, ustawienie, klucz, stan (włączona, wyłączona albo błąd), ostatnie zdarzenie
+i liczniki z ostatniej doby. Od wersji 1.15.1 stan „błąd” oznacza błąd z ostatniej doby, który
+wystąpił po ostatniej zmianie integracji w panelu, na przykład po zapisie formularza albo włączeniu.
+Dzięki temu poprawa konfiguracji od razu zdejmuje ten stan, a licznik błędów nadal obejmuje całą
+dobę. Plakietka przy pozycji w menu liczy integracje w stanie „błąd”.
 
 ![Lista integracji: nazwa z ustawieniem, kierunek, klucz i konto, stan, ostatnie zdarzenie i liczniki z doby](obrazki/integracje.png)
 

@@ -401,7 +401,7 @@ Aby przywrócić działanie grupy:
 4. Gdy grupa jest wyłączona, wybierz na jej stronie **Włącz**.
 
 Oczekiwany wynik: strona grupy nie pokazuje przyczyny, a lista integracji nie pokazuje już stanu
-„błąd konfiguracji”. Nowy prefiks przekaż nadawcom albo ustaw w aplikacji wysyłającej, na przykład
+„błąd konfiguracji”. Licznik błędów z ostatniej doby nadal obejmuje wpisy sprzed poprawy. Nowy prefiks przekaż nadawcom albo ustaw w aplikacji wysyłającej, na przykład
 w Twilio.
 
 Jeżeli wynik jest inny: formularz odrzuca zapis i podaje przyczynę. Gdy prefiks jest już używany
