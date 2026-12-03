@@ -204,6 +204,12 @@ describe('tryb „Nadawca z systemu”', () => {
     const adv = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa&tryb=zaawansowany')).body;
     for (const t of ['Przy dużej liście warto obniżyć limit burzy.', 'Numer albo nadpis nadawcy', 'placeholder="pierwszy numer albo nadpis z listy"']) expect(adv).toContain(t);
   });
+  it('data-show stoi na zwykłym bloku, nie na polu .field, bo display: flex pola nadpisuje atrybut hidden', async () => {
+    for (const url of ['/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa', '/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa&tryb=zaawansowany']) {
+      const form = (await get(url)).body;
+      expect(form).not.toMatch(/<[^>]*class="field"[^>]*data-show|<[^>]*data-show[^>]*class="field"/);
+    }
+  });
   it('zapis grupy w trybie system: nadpisy i odbiorcy, listy drugiego trybu puste, potwierdzenie wyłączone', async () => {
     const res = await system({ confirmEnabled: 'on' });
     expect(res.statusCode).toBe(302);

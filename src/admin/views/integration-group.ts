@@ -123,18 +123,23 @@ function sectionText(v: GroupFormValues, advanced: boolean): string {
 function sectionConfirm(v: GroupFormValues): string {
   return `<details open>
     <summary>Potwierdzenie</summary>
-    <div class="field" data-show="mode!=system">
-      ${checkbox('confirmEnabled', v.confirmEnabled, 'Odsyłaj nadawcy potwierdzenie z liczbą odbiorców')}
-      ${hint('Potwierdzenie jest zwykłą wiadomością konta i kosztuje jak każda. Idzie wyłącznie do numeru z listy, po rozesłaniu albo po odrzuceniu z powodu długości. SMS pominięty zostaje bez odpowiedzi.')}
+    <div data-show="mode!=system">
+      <div class="field">
+        ${checkbox('confirmEnabled', v.confirmEnabled, 'Odsyłaj nadawcy potwierdzenie z liczbą odbiorców')}
+        ${hint('Potwierdzenie jest zwykłą wiadomością konta i kosztuje jak każda. Idzie wyłącznie do numeru z listy, po rozesłaniu albo po odrzuceniu z powodu długości. SMS pominięty zostaje bez odpowiedzi.')}
+      </div>
     </div>
-    <div class="field" data-show="mode=system">${hint(SYSTEM_CONFIRM_NOTE)}</div>
+    <div data-show="mode=system"><div class="field">${hint(SYSTEM_CONFIRM_NOTE)}</div></div>
   </details>`;
 }
 
-/** Spec 6.5: w trybie `system` każdy SMS z nadpisem i prefiksem trafia do wszystkich odbiorców, więc podpowiedź o limicie burzy. */
+/**
+ * Spec 6.5: w trybie `system` każdy SMS z nadpisem i prefiksem trafia do wszystkich odbiorców, więc podpowiedź o limicie burzy.
+ * `data-show` stoi na zwykłym bloku: `display: flex` pola `.field` nadpisuje atrybut `hidden`.
+ */
 const GROUP_GUARD_WORDS = {
   ...GUARD_WORDS,
-  extraField: `<div class="field" data-show="mode=system">${hint('Każdy SMS z uprawnionym nadpisem i prefiksem trafia do wszystkich odbiorców. Przy dużej liście warto obniżyć limit burzy.')}</div>`,
+  extraField: `<div data-show="mode=system"><div class="field">${hint('Każdy SMS z uprawnionym nadpisem i prefiksem trafia do wszystkich odbiorców. Przy dużej liście warto obniżyć limit burzy.')}</div></div>`,
 };
 
 function sectionWhen(v: GroupFormValues): string {
