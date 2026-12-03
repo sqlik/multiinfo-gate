@@ -1,5 +1,6 @@
 import { InvalidPhoneError, isValidOrig, normalizeRecipient, stripPhone } from '../../text/phone.ts';
 import { GROUP_LIMITS, type GroupMember, type SmsGroupConfig } from '../config.ts';
+import { foldText } from './prefix.ts';
 
 export type MemberLines = { ok: true; members: GroupMember[] } | { ok: false; error: string };
 
@@ -56,10 +57,11 @@ export type OrigLines = { ok: true; origs: string[] } | { ok: false; error: stri
 
 /**
  * Postać nadpisu do porównania: ta sama, w jakiej odbiornik zapisuje nadawcę alfanumerycznego
- * (`normalizeSender` spada na `stripPhone`, więc „Firma X” przychodzi jako „FirmaX”), bez względu
- * na wielkość liter.
+ * (`normalizeSender` spada na `stripPhone`, więc „Firma X” przychodzi jako „FirmaX”), bez plusów na początku
+ * (odbiornik zdejmuje jeden, więc „++Info” przychodzi jako „+Info”), bez względu na wielkość liter
+ * i polskie znaki, tak jak prefiks: alfabet GSM nadawcy nie zawiera polskich liter.
  */
-export const origKey = (s: string): string => stripPhone(s).toLowerCase();
+export const origKey = (s: string): string => foldText(stripPhone(s).replace(/^\++/, ''));
 
 /** Lista nadpisów z pola formularza, jeden w wierszu; powtórzenie według `origKey` zapisuje się raz, w pierwszym zapisie. */
 export function parseOrigLines(raw: string): OrigLines {
@@ -68,7 +70,7 @@ export function parseOrigLines(raw: string): OrigLines {
   for (const [index, line] of raw.split(/\r?\n/).map((l) => l.trim()).entries()) {
     if (line === '') continue;
     if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy nadpisów liczy więcej niż ${MAX_LINE} znaków.` };
-    if (!isValidOrig(line)) return { ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.` };
+    if (!isValidOrig(line)) return { ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do ${GROUP_LIMITS.origLength} znaków i zawiera co najmniej jedną literę.` };
     const key = origKey(line);
     if (seen.has(key)) continue;
     seen.add(key);

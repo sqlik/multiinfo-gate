@@ -1,7 +1,7 @@
 import { z } from '../zod.ts';
 import { RULE_OPS } from './conditions.ts';
 import { isValidPath } from './paths.ts';
-import { isValidOrig } from '../text/phone.ts';
+import { ORIG_MAX, isValidOrig } from '../text/phone.ts';
 
 export type IntegrationKind = 'webhook_in' | 'webhook_out' | 'mail_in' | 'sms_group' | 'power_automate' | 'agent';
 export const INTEGRATION_KINDS: IntegrationKind[] = ['webhook_in', 'webhook_out', 'mail_in', 'sms_group', 'power_automate', 'agent'];
@@ -165,11 +165,17 @@ export type MailInConfig = z.infer<typeof mailInConfigSchema>;
  */
 export const GROUP_MODES = ['lists', 'closed', 'system'] as const;
 export type GroupMode = (typeof GROUP_MODES)[number];
-/** `systemPrefixMin`: nadpis nie potwierdza tożsamości nadawcy, więc w trybie `system` dostęp chroni prefiks (decyzja Tomka 2026-12-03: 5 znaków). */
-export const GROUP_LIMITS = { senders: 100, recipients: 500, members: 500, prefix: 20, name: 40, origs: 10, origLength: 11, systemPrefixMin: 5 } as const;
+/** `systemPrefixMin`: nadpis nie potwierdza tożsamości nadawcy, więc w trybie `system` dostęp chroni prefiks od 5 znaków. */
+export const GROUP_LIMITS = { senders: 100, recipients: 500, members: 500, prefix: 20, name: 40, origs: 10, origLength: ORIG_MAX, systemPrefixMin: 5 } as const;
 
-/** Długość prefiksu w znakach, a nie w jednostkach UTF-16: trzy emoji to trzy znaki, nie sześć. */
-export const prefixLength = (prefix: string): number => [...prefix].length;
+const graphemes = new Intl.Segmenter('pl', { granularity: 'grapheme' });
+/**
+ * Długość prefiksu w znakach widocznych (grafemach), a nie w jednostkach UTF-16 ani w punktach kodowych:
+ * trzy emoji to trzy znaki, a litera ze znakami łączącymi albo emoji złożone przez ZWJ to jeden znak.
+ */
+export const prefixLength = (prefix: string): number => [...graphemes.segment(prefix)].length;
+/** Znak niewidoczny albo sterujący (kategoria Unicode C), na przykład spacja zerowej szerokości: w prefiksie administrator by go nie zobaczył. */
+export const hasInvisible = (text: string): boolean => /\p{C}/u.test(text);
 
 /** Numer znormalizowany jak odbiorcy webhooków: same cyfry z kodem kraju. */
 const groupPhone = z.string().regex(/^\d{11,15}$/, 'numer nieznormalizowany');
@@ -209,6 +215,7 @@ export const smsGroupConfigSchema = z.object({
 }).superRefine((c, ctx) => {
   // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się bez prefiksu ani z potwierdzeniem na nadpis.
   if (c.mode !== 'system') return;
+  if (hasInvisible(c.prefix)) ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'prefiks trybu system ze znakiem niewidocznym albo sterującym' });
   if (prefixLength(c.prefix) < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
   if (c.confirm.enabled) ctx.addIssue({ code: 'custom', path: ['confirm', 'enabled'], message: 'potwierdzenie niedostępne w trybie system' });
 });

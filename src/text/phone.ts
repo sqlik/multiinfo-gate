@@ -15,11 +15,14 @@ export class InvalidPhoneError extends Error {
  */
 const NATIONAL_LENGTH: Record<string, number> = { '48': 9 };
 
+/** Najdłuższy nadpis nadawcy: limit nadawcy alfanumerycznego w GSM. */
+export const ORIG_MAX = 11;
+
 export class InvalidOrigError extends Error {
   constructor(orig: string) {
     super(
       `Nadpis nadawcy jest nieprawidłowy: ${orig}. ` +
-      'Najwyżej 11 znaków drukowalnych; o dopuszczalnych wartościach decyduje Multiinfo.',
+      `Najwyżej ${ORIG_MAX} znaków drukowalnych; o dopuszczalnych wartościach decyduje Multiinfo.`,
     );
     this.name = 'InvalidOrigError';
   }
@@ -69,7 +72,7 @@ export function normalizeSender(raw: string, countryCode: string): string {
  * „VPBX 2.0” są u operatora poprawne - a właściwym filtrem jest słownik konta.
  */
 export function validateOrig(orig: string): void {
-  if (orig.length === 0 || orig.length > 11) throw new InvalidOrigError(orig);
+  if (orig.length === 0 || orig.length > ORIG_MAX) throw new InvalidOrigError(orig);
   if (/\p{C}/u.test(orig)) throw new InvalidOrigError(orig);
 }
 
@@ -77,7 +80,7 @@ export function validateOrig(orig: string): void {
  * Nadpis uprawniony do pisania do grupy: warunki `validateOrig` oraz co najmniej jedna litera.
  * Nadpis z samych cyfr wyglądałby jak numer, a odbiornik zapisałby go jak numer, nie jak nadpis.
  */
-export const isValidOrig = (orig: string): boolean => orig.length >= 1 && orig.length <= 11 && !/\p{C}/u.test(orig) && /\p{L}/u.test(orig);
+export const isValidOrig = (orig: string): boolean => orig.length >= 1 && orig.length <= ORIG_MAX && !/\p{C}/u.test(orig) && /\p{L}/u.test(orig);
 
 export const MAX_RECIPIENTS_PER_HOOK = 50;
 

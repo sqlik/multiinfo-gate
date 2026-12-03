@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSmsGroupConfig } from '../../../src/integrations/config.ts';
+import { defaultSmsGroupConfig, parseConfig } from '../../../src/integrations/config.ts';
+import { foldText } from '../../../src/integrations/group/prefix.ts';
+import { normalizeSender } from '../../../src/text/phone.ts';
 import { groupRecipients, groupSender, memberLines, origKey, origLines, parseMemberLines, parseOrigLines } from '../../../src/integrations/group/members.ts';
 
 describe('parseMemberLines', () => {
@@ -93,5 +95,36 @@ describe('nadpisy', () => {
   it('groupRecipients w trybie system to lista odbiorców', () => {
     const config = { ...defaultSmsGroupConfig(), mode: 'system' as const, origs: ['Firma'], recipients: [{ phone: '48601000002', name: '' }] };
     expect(groupRecipients(config, 'Firma')).toEqual(['48601000002']);
+  });
+});
+
+describe('nadpis z polskimi literami pasuje bez polskich znaków, jak prefiks', () => {
+  it('nadpis „Serwis Łódź” jest odrzucany przy zapisie albo pasuje do „Serwis Lodz” z odbiornika', () => {
+    const parsed = parseOrigLines('Serwis Łódź');
+    if (!parsed.ok) {
+      expect(parsed.error).toContain('Serwis Łódź');
+      return;
+    }
+    const config = parseConfig('sms_group', {
+      ...defaultSmsGroupConfig(), mode: 'system', origs: parsed.origs, prefix: 'kod7319', recipients: [{ phone: '48601000002', name: '' }],
+    });
+    const from = normalizeSender('Serwis Lodz', '48');
+    expect(foldText('Łódź')).toBe(foldText('Lodz'));
+    expect(groupSender(config, from)).toEqual({ phone: 'SerwisLodz', name: 'Serwis Łódź' });
+  });
+});
+
+describe('postać porównania nadpisu jest stała po normalizacji odbiornika', () => {
+  it('origKey(normalizeSender(x)) jest równe origKey(x) dla nadpisu z dwoma plusami', () => {
+    expect(origKey(normalizeSender('++Info', '48'))).toBe(origKey('++Info'));
+  });
+  it('nadpis „++Info” z listy dopuszcza ten sam nadpis z odbiornika', () => {
+    const config = parseConfig('sms_group', {
+      ...defaultSmsGroupConfig(), mode: 'system', origs: ['++Info'], prefix: 'kod7319', recipients: [{ phone: '48601000002', name: '' }],
+    });
+    expect(groupSender(config, normalizeSender('++Info', '48'))).not.toBeNull();
+  });
+  it('formularz zapisuje „+Info” i „++Info” raz, bo odbiornik nie odróżnia ich po zapisie', () => {
+    expect(parseOrigLines('+Info\n++Info')).toEqual({ ok: true, origs: ['+Info'] });
   });
 });

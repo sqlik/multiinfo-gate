@@ -1,4 +1,4 @@
-import { GROUP_LIMITS, parseConfig, prefixLength, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
+import { GROUP_LIMITS, hasInvisible, parseConfig, prefixLength, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
 import { memberLines, origLines, parseMemberLines, parseOrigLines } from '../integrations/group/members.ts';
 import type { ReceivedEvent } from '../integrations/pipeline.ts';
 import type { TemplateEngine } from '../integrations/templates.ts';
@@ -127,6 +127,7 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
   }
 
   if (/\s/.test(v.prefix) || v.prefix.length > GROUP_LIMITS.prefix) return fail(`Prefiks: jedno słowo bez spacji, do ${GROUP_LIMITS.prefix} znaków.`);
+  if (hasInvisible(v.prefix)) return fail('Prefiks nie może zawierać znaków niewidocznych ani sterujących.');
   if (v.mode === 'system') {
     if (prefixLength(v.prefix) < GROUP_LIMITS.systemPrefixMin) {
       return fail(`W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);

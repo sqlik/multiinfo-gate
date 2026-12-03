@@ -4,6 +4,7 @@ import {
   defaultPowerAutomateConfig, defaultSmsGroupConfig, parseConfig,
 } from '../../src/integrations/config.ts';
 import { isAgent, isMailIn, isSmsGroup } from '../../src/store/integrations.ts';
+import { ORIG_MAX, isValidOrig } from '../../src/text/phone.ts';
 
 const outbound = () => ({ ...defaultOutboundConfig(), url: 'https://example.invalid/hook' });
 
@@ -212,5 +213,13 @@ describe('agent', () => {
   it('isAgent rozpoznaje rodzaj po wierszu', () => {
     expect(isAgent({ kind: 'agent' } as never)).toBe(true);
     expect(isAgent({ kind: 'power_automate' } as never)).toBe(false);
+  });
+});
+
+describe('limit długości nadpisu', () => {
+  it('GROUP_LIMITS.origLength jest limitem, który sprawdza walidacja nadpisu', () => {
+    expect(GROUP_LIMITS.origLength).toBe(ORIG_MAX);
+    expect(isValidOrig('A'.repeat(ORIG_MAX))).toBe(true);
+    expect(isValidOrig('A'.repeat(ORIG_MAX + 1))).toBe(false);
   });
 });

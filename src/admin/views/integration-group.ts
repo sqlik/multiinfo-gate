@@ -1,3 +1,4 @@
+import { GROUP_LIMITS } from '../../integrations/config.ts';
 import { SYSTEM_CONFIRM_NOTE } from '../../integrations/group/confirm.ts';
 import type { SmsGroupPreview } from '../../integrations/pipeline.ts';
 import type { GroupFormValues } from '../group-form.ts';
@@ -60,7 +61,7 @@ function sectionWho(v: GroupFormValues): string {
       <div class="field">
         <label for="origs">Nadpisy uprawnione do pisania</label>
         ${textarea('origs', v.origs, 3, ' placeholder="Dyspozytor"')}
-        ${hint('Jeden nadpis w wierszu, do 11 znaków, do 10 nadpisów. Wpisz nadpis ustawiony dla Twojej firmy w aplikacji wysyłającej. Nie wpisuj nadpisów testowych ani ogólnych, na przykład infoSMS z konta testowego Twilio, ponieważ korzystają z nich także inni nadawcy.')}
+        ${hint(`Jeden nadpis w wierszu, do ${GROUP_LIMITS.origLength} znaków, do ${GROUP_LIMITS.origs} nadpisów. Wpisz nadpis ustawiony dla Twojej firmy w aplikacji wysyłającej. Nie wpisuj nadpisów testowych ani ogólnych, na przykład infoSMS z konta testowego Twilio, ponieważ korzystają z nich także inni nadawcy.`)}
       </div>
     </div>
     <div data-show="mode!=closed">
@@ -87,7 +88,7 @@ function sectionPrefix(v: GroupFormValues): string {
       <label for="prefix">Słowo wybierające grupę</label>
       <input id="prefix" name="prefix" value="${esc(v.prefix)}" placeholder="serwis" maxlength="20" style="max-width: 240px;">
       <div data-show="mode!=system">${hint('Słowo na początku SMS-a, które wybiera tę grupę. Wielkość liter bez znaczenia, po słowie spacja albo dwukropek. Puste pole oznacza każdy SMS od uprawnionego numeru.')}</div>
-      <div data-show="mode=system">${hint('Prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków. Działa jak hasło, dlatego wybierz słowo trudne do odgadnięcia, na przykład kod7319. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.')}</div>
+      <div data-show="mode=system">${hint(`Prefiks jest w tym trybie obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków. Działa jak hasło, dlatego wybierz słowo trudne do odgadnięcia, na przykład kod7319. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.`)}</div>
     </div>
   </details>`;
 }
