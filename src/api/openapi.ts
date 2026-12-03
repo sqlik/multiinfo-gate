@@ -516,7 +516,7 @@ const BLEDY_INTEGRACJI: Record<string, OpenApiResponse> = {
     'Klucz nie obejmuje usługi 24139.',
   ),
   '404': blad(
-    'Brak integracji, integracja innego klucza albo innego rodzaju; bramka nie rozróżnia tych sytuacji',
+    'Brak integracji, integracja innego klucza albo innego rodzaju. Bramka nie rozróżnia tych sytuacji',
     'integration_not_found',
     'Nie znaleziono integracji z Power Automate o tym identyfikatorze.',
   ),
@@ -1167,7 +1167,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'message_not_found',
               'Nie znaleziono wiadomości o tym identyfikatorze.',
             ),
@@ -1202,7 +1202,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'message_not_found',
               'Nie znaleziono wiadomości o tym identyfikatorze.',
             ),
@@ -1300,7 +1300,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1336,7 +1336,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1381,7 +1381,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1447,7 +1447,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1505,7 +1505,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak kampanii albo kampania innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak kampanii albo kampania innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'campaign_not_found',
               'Nie znaleziono kampanii o tej nazwie.',
             ),
