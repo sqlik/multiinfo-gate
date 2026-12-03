@@ -165,6 +165,20 @@ describe('grupa z problemem prefiksu w panelu', () => {
     expect(form).toContain('name="prefix" value=""');
     expect(form).toContain('Kopia utworzona jako wyłączona i bez prefiksu. Prefiks musi być unikalny w bramce, dlatego przed włączeniem należy ustawić nowy.');
   });
+
+  it('„Kopiuj” grupy „Nadawca z systemu”: kopia bez prefiksu jest grupą z problemem prefiksu, którą można poprawić w formularzu', async () => {
+    const id = group('Alarmy serwerowni', { mode: 'system', senders: [], origs: ['SerwisNet'], prefix: 'w7Rk2p' });
+    const res = await post(`/integracje/${id}/kopiuj`);
+    expect(res.statusCode).toBe(302);
+    const copy = h.integrations.list().find((r) => r.name === 'Alarmy serwerowni (kopia)')!;
+    expect(copy).toBeDefined();
+    expect(h.integrations.getBroken(copy.id)).toBeUndefined();
+    const form = await get(res.headers.location as string);
+    expect(form.statusCode).toBe(200);
+    expect(form.body).toContain('name="prefix" value=""');
+    expect(form.body).toContain('SerwisNet</textarea>');
+    expect((await get(`/integracje/${copy.id}`)).body).toContain('grupa bez prefiksu');
+  });
 });
 
 describe('teksty o prefiksie', () => {

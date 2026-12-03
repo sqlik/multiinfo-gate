@@ -216,10 +216,11 @@ export const smsGroupConfigSchema = z.object({
   maxParts: z.number().int().min(1).max(9),
   overflow: z.enum(['truncate', 'reject']),
 }).superRefine((c, ctx) => {
-  // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się bez prefiksu ani z potwierdzeniem na nadpis.
+  // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się z krótkim prefiksem ani z potwierdzeniem na nadpis.
   if (c.mode !== 'system') return;
   if (hasInvisible(c.prefix)) ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'prefiks trybu system ze znakiem niewidocznym albo sterującym' });
-  if (prefixLength(c.prefix) < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
+  // Pusty prefiks ma kopia grupy: przechodzi odczyt, żeby dało się ją poprawić w formularzu, a nie działa ('missing').
+  if (c.prefix !== '' && prefixLength(c.prefix) < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
   if (c.confirm.enabled) ctx.addIssue({ code: 'custom', path: ['confirm', 'enabled'], message: 'potwierdzenie niedostępne w trybie system' });
 });
 export type SmsGroupConfig = z.infer<typeof smsGroupConfigSchema>;
