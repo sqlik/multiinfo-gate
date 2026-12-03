@@ -95,6 +95,12 @@ export function previewOutbound(engine: TemplateEngine, config: OutboundConfig, 
 export const BROKEN_CONFIG_REASON = 'konfiguracja nie przechodzi sprawdzenia';
 /** Bez konfiguracji nie ma własnego limitu dziennika, dlatego obowiązuje domyślny limit nowej integracji. */
 const BROKEN_LOG_LIMIT = 200;
+/**
+ * Klucz powiadomienia powtarzalnego (zła konfiguracja, SMS bez prefiksu): kolejka przyjmuje jeden wpis na klucz,
+ * więc zalew daje najwyżej jedno powiadomienie na integrację w godzinie. Limit reguły „Błąd integracji” jest
+ * wspólny dla wszystkich integracji, dlatego bez tego klucza jedna grupa mogłaby wyciszyć błędy pozostałych.
+ */
+const hourlyKey = (kind: string, integrationId: number, now: Date): string => `${kind}:${integrationId}:${Math.floor(now.getTime() / 3_600_000)}`;
 
 /**
  * Dostawy do integracji wychodzących klucza dla zdarzenia; każda ma własną kolejkę i ponowienia.
@@ -116,7 +122,7 @@ export function emitIntegrations(
       ...(inboundId !== undefined ? { inboundId } : {}),
       ...(opts.messageId !== undefined ? { messageId: opts.messageId } : {}),
     });
-    deps.notifier?.notify('integration_error', `integration:${broken.id}`, `${broken.name}: ${BROKEN_CONFIG_REASON}`, now);
+    deps.notifier?.notify('integration_error', `integration:${broken.id}`, `${broken.name}: ${BROKEN_CONFIG_REASON}`, now, hourlyKey('konfiguracja', broken.id, now));
     log.warn('integracja.konfiguracja', { integrationId: broken.id });
   }
   for (const integration of deps.integrations.listOutboundFor(apiKeyId, event)) {
@@ -212,8 +218,9 @@ function runGroup(deps: IntegrationEmitDeps, integration: SmsGroupIntegration, e
   }
   if (out.kind === 'error' || out.kind === 'unavailable') notifyError(out.detail);
   // Tryb „Nadawca z systemu”: prefiks jest jedynym sekretem grupy, więc SMS od uprawnionego nadpisu bez prefiksu
-  // może być próbą jego odgadnięcia. Limit powiadomień reguły „Błąd integracji” chroni przed zalewem.
+  // może być próbą jego odgadnięcia. Klucz godzinowy ogranicza zalew do jednego powiadomienia na grupę w godzinie.
   if (out.kind === 'skipped' && out.reason === 'no_prefix' && integration.config.mode === 'system') {
-    notifyError(`SMS od uprawnionego nadpisu ${event.from} bez prefiksu grupy`);
+    deps.notifier?.notify('integration_error', `integration:${integration.id}`,
+      `${integration.name}: SMS od uprawnionego nadpisu ${event.from} bez prefiksu grupy`, now, hourlyKey('bez-prefiksu', integration.id, now));
   }
 }

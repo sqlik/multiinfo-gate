@@ -79,7 +79,8 @@ describe('konfiguracja grupy, która nie przechodzi sprawdzenia, nie zatrzymuje 
     expect(allDests().every((d) => /^\d+$/.test(d))).toBe(true);
     expect(deps.deliveries.listForInbound(id).map((d) => d.integrationId)).toEqual([webhook]);
     expect(events.list(broken, 10).map((e) => [e.result, e.reason, e.inboundId])).toEqual([['error', 'konfiguracja nie przechodzi sprawdzenia', id]]);
-    expect(notify).toHaveBeenCalledWith('integration_error', `integration:${broken}`, 'B surowa: konfiguracja nie przechodzi sprawdzenia', NOW);
+    expect(notify).toHaveBeenCalledWith('integration_error', `integration:${broken}`, 'B surowa: konfiguracja nie przechodzi sprawdzenia', NOW,
+      `konfiguracja:${broken}:${Math.floor(NOW.getTime() / 3_600_000)}`);
   });
 
   it('system z pustym prefiksem (krótszym niż 5 znaków): popsuta grupa nie rozsyła, reszta odbioru działa', async () => {

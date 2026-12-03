@@ -63,8 +63,10 @@ describe('odgadywanie prefiksu w trybie „Nadawca z systemu”', () => {
       emitIntegrations(deps, apiKeyId, 'message.received', received('FirmaX', guess), NOW, { inboundId: 'in_1' });
     }
     expect(messages.list({ limit: 10, offset: 0 })).toHaveLength(0);
-    expect(notifiedAbout(g).length).toBe(5);
-    expect(notifiedAbout(g)[0]).toEqual(['integration_error', `integration:${g}`, 'Alarmy: SMS od uprawnionego nadpisu FirmaX bez prefiksu grupy', NOW]);
+    // Kolejka powiadomień przyjmuje jeden wpis na klucz `dedupKey`, więc zalew daje najwyżej jedno powiadomienie
+    // na grupę w godzinie i nie zużywa limitu reguły „Błąd integracji” wspólnego dla wszystkich integracji.
+    const hour = Math.floor(NOW.getTime() / 3_600_000);
+    expect(notifiedAbout(g)).toEqual(Array(5).fill(['integration_error', `integration:${g}`, 'Alarmy: SMS od uprawnionego nadpisu FirmaX bez prefiksu grupy', NOW, `bez-prefiksu:${g}:${hour}`]));
   });
 
   it('chybiony prefiks od nadawcy spoza listy niczego nie zgłasza', () => {
