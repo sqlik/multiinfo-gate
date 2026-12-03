@@ -9,7 +9,12 @@ import { loadEnv } from '../../src/config/env.ts';
 import { startFromEnv, startGate } from '../../src/index.ts';
 import type { Logger, LogFields } from '../../src/log.ts';
 import type { RunningGate } from '../../src/startup/running.ts';
+import { defaultSmsGroupConfig } from '../../src/integrations/config.ts';
+import { AccountsRepo } from '../../src/store/accounts.ts';
 import { AdminUsersRepo } from '../../src/store/admin-users.ts';
+import { ApiKeysRepo } from '../../src/store/api-keys.ts';
+import { IntegrationsRepo } from '../../src/store/integrations.ts';
+import { accountInput } from '../store/helpers.ts';
 import { openDatabase } from '../../src/store/db.ts';
 import { SettingsRepo } from '../../src/store/settings.ts';
 import { GATE_VERSION } from '../../src/version.ts';
@@ -53,6 +58,34 @@ function seedAdmin(key: Buffer): void {
 }
 
 describe('start bramki', () => {
+  it('start oznacza duplikat prefiksu grupy sprzed 1.15 i zapisuje to w dzienniku', async () => {
+    seedAdmin(keyA);
+    const db = openDatabase(dbPath());
+    const accountId = new AccountsRepo(db, keyA).insert(accountInput());
+    const apiKeyId = new ApiKeysRepo(db, keyA).insert({
+      accountId, name: 'Monitoring', keyHash: 'h', keyPrefix: 'p', defaultServiceId: '24138', defaultOrig: null,
+      maxParts: 9, ratePerMin: 60, webhookUrl: null, webhookSecret: null, serviceIds: ['24138'],
+    });
+    const repo = new IntegrationsRepo(db, keyA);
+    const group = (name: string, prefix: string, createdAt: string) => repo.insert({
+      name, kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+      config: { ...defaultSmsGroupConfig(), prefix }, secrets: {}, storePayloads: 0, createdAt: new Date(createdAt),
+    });
+    const holder = group('Dyżur IT', 'serwis', '2026-01-01T08:00:00Z');
+    const duplicate = group('Serwis zapasowy', 'Serwis', '2026-02-01T08:00:00Z');
+    db.close();
+    running = await start(keyA);
+    expect(running.mode).toBe('normal');
+    expect(entries.filter((e) => e.msg === 'grupa.duplikat_prefiksu')).toEqual([
+      { level: 'warn', msg: 'grupa.duplikat_prefiksu', fields: { integrationId: duplicate, holderId: holder } },
+    ]);
+    const check = new Database(dbPath(), { readonly: true });
+    expect(check.prepare('SELECT id, prefix_duplicate FROM integrations ORDER BY id').all()).toEqual([
+      { id: holder, prefix_duplicate: 0 }, { id: duplicate, prefix_duplicate: 1 },
+    ]);
+    check.close();
+  });
+
   it('pierwszy start na pustym katalogu pracuje normalnie, bez kopii, z zapisaną wersją', async () => {
     running = await start(keyA);
     expect(running.mode).toBe('normal');

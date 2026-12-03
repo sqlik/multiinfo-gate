@@ -11,10 +11,21 @@ export interface InboundRow {
   externalRef: string | null; externalIntegrationId: number | null;
   /** 1 = odpowiedź na SMS powiadomienia bramki; widoczna tylko w panelu. */
   system: 0 | 1;
+  /**
+   * Klucz-właściciel: SMS z prefiksem grupy należy do klucza grupy i tylko ten klucz go widzi (1.15).
+   * `null` = SMS bez właściciela, widoczny dla każdego klucza z dostępem do usługi.
+   */
+  ownerKeyId: number | null;
+  /** Grupa, która ustaliła właściciela; wyłącznie do panelu. Usunięcie grupy zeruje pole, a klucz zostaje. */
+  groupId: number | null;
 }
 
 /** Odebrana wiadomość przy zapisie: identyfikator zgłoszenia dochodzi później, po dostawie. */
-export type InboundInput = Omit<InboundRow, 'externalRef' | 'externalIntegrationId' | 'system'> & { system?: 0 | 1 };
+export type InboundInput = Omit<InboundRow, 'externalRef' | 'externalIntegrationId' | 'system' | 'ownerKeyId' | 'groupId'>
+  & { system?: 0 | 1; ownerKeyId?: number | null; groupId?: number | null };
+
+/** Odczyt w imieniu klucza widzi SMS bez właściciela albo własny. Cudzy wygląda jak nieistniejący. */
+export const visibleToKey = (row: InboundRow, keyId: number): boolean => row.ownerKeyId === null || row.ownerKeyId === keyId;
 
 export interface InboundFilter {
   accountId?: number;
@@ -23,6 +34,8 @@ export interface InboundFilter {
   sender?: string; since?: string; until?: string;
   /** Odpowiedzi na SMS-y powiadomień tylko na życzenie panelu; API ich nie widzi. */
   includeSystem?: boolean;
+  /** Odczyt w imieniu klucza: pomija SMS-y z innym właścicielem. Brak pola nie zawęża, czyli panel widzi wszystko. */
+  viewerKeyId?: number;
   limit: number; offset: number;
 }
 
@@ -32,6 +45,7 @@ interface Raw {
   protocol_id: number; coding_scheme: number; connector_id: string | null;
   related_message_id: string | null; received_at: string; created_at: string;
   external_ref: string | null; external_integration_id: number | null; system: 0 | 1;
+  owner_key_id: number | null; group_id: number | null;
 }
 
 const toRow = (r: Raw): InboundRow => ({
@@ -39,6 +53,7 @@ const toRow = (r: Raw): InboundRow => ({
   kind: r.kind, body: r.body, bodyHash: r.body_hash, protocolId: r.protocol_id, codingScheme: r.coding_scheme,
   connectorId: r.connector_id, relatedMessageId: r.related_message_id, receivedAt: r.received_at, createdAt: r.created_at,
   externalRef: r.external_ref, externalIntegrationId: r.external_integration_id, system: r.system,
+  ownerKeyId: r.owner_key_id, groupId: r.group_id,
 });
 
 /** Wiadomości przychodzące od abonentów, odebrane z Multiinfo. */
@@ -58,12 +73,14 @@ export class InboundMessagesRepo {
       .prepare(
         `INSERT OR IGNORE INTO inbound_messages (
            id, account_id, service_id, mi_id, sender, dest, kind, body, body_hash,
-           protocol_id, coding_scheme, connector_id, related_message_id, received_at, created_at, system
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           protocol_id, coding_scheme, connector_id, related_message_id, received_at, created_at, system,
+           owner_key_id, group_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         i.id, i.accountId, i.serviceId, i.miId, i.sender, i.dest, i.kind, i.body, i.bodyHash,
         i.protocolId, i.codingScheme, i.connectorId, i.relatedMessageId, i.receivedAt, i.createdAt, i.system ?? 0,
+        i.ownerKeyId ?? null, i.groupId ?? null,
       );
     return info.changes === 1;
   }
@@ -83,6 +100,7 @@ export class InboundMessagesRepo {
       where.push(`service_id IN (${f.serviceIds.map(() => '?').join(', ')})`);
       params.push(...f.serviceIds);
     }
+    if (f.viewerKeyId !== undefined) { where.push('(owner_key_id IS NULL OR owner_key_id = ?)'); params.push(f.viewerKeyId); }
     if (f.sender !== undefined) { where.push('sender = ?'); params.push(f.sender); }
     if (f.since !== undefined) { where.push('received_at >= ?'); params.push(f.since); }
     if (f.until !== undefined) { where.push('received_at <= ?'); params.push(f.until); }

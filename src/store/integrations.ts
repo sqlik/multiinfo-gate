@@ -5,11 +5,14 @@ import {
   parseConfig, type AgentConfig, type InboundConfig, type IntegrationConfig, type MailInConfig, type IntegrationKind, type IntegrationSecrets,
   type OutboundConfig, type OutboundEvent, type SmsGroupConfig,
 } from '../integrations/config.ts';
+import { foldText, prefixProblem, samePrefix } from '../integrations/group/prefix.ts';
 
 export interface IntegrationRow {
   id: number; name: string; kind: IntegrationKind; apiKeyId: number; serviceId: string | null; orig: string | null;
   preset: string; enabled: 0 | 1; hookId: string | null; config: IntegrationConfig; storePayloads: 0 | 1;
   lastEventAt: string | null; createdAt: string; updatedAt: string;
+  /** Grupa SMS: 1 = inna grupa zachowała ten sam prefiks, dlatego ta nie działa do zapisu formularza (1.15). */
+  prefixDuplicate: 0 | 1;
 }
 
 export interface IntegrationInput {
@@ -27,11 +30,13 @@ export interface IntegrationPatch {
 interface Raw {
   id: number; name: string; kind: IntegrationKind; api_key_id: number; service_id: string | null; orig: string | null;
   preset: string; enabled: 0 | 1; hook_id: string | null; config: string; store_payloads: 0 | 1;
-  last_event_at: string | null; created_at: string; updated_at: string;
+  last_event_at: string | null; created_at: string; updated_at: string; prefix_duplicate: 0 | 1;
 }
 
 /** Kolumna `secrets_enc` nie jest tu wymieniona - sekrety nie opuszczają bazy poza `secrets()`. */
-const COLUMNS = 'id, name, kind, api_key_id, service_id, orig, preset, enabled, hook_id, config, store_payloads, last_event_at, created_at, updated_at';
+const COLUMNS = 'id, name, kind, api_key_id, service_id, orig, preset, enabled, hook_id, config, store_payloads, last_event_at, created_at, updated_at, prefix_duplicate';
+/** Te same kolumny z aliasem `i`, do zapytań ze złączeniem z kluczami i usługami. */
+const I_COLUMNS = COLUMNS.split(', ').map((c) => `i.${c}`).join(', ');
 
 /**
  * Integracja, której konfiguracja nie przechodzi sprawdzenia: zapisana poza panelem albo przez nowszą wersję
@@ -55,7 +60,7 @@ const toRow = (r: Raw): IntegrationRow | null => {
   return config === null ? null : {
     id: r.id, name: r.name, kind: r.kind, apiKeyId: r.api_key_id, serviceId: r.service_id, orig: r.orig, preset: r.preset,
     enabled: r.enabled, hookId: r.hook_id, config, storePayloads: r.store_payloads,
-    lastEventAt: r.last_event_at, createdAt: r.created_at, updatedAt: r.updated_at,
+    lastEventAt: r.last_event_at, createdAt: r.created_at, updatedAt: r.updated_at, prefixDuplicate: r.prefix_duplicate,
   };
 };
 
@@ -70,6 +75,11 @@ export const isOutbound = (r: IntegrationRow): r is IntegrationRow & { config: O
 export const isMailIn = (r: IntegrationRow): r is IntegrationRow & { config: MailInConfig } => r.kind === 'mail_in';
 export const isSmsGroup = (r: IntegrationRow): r is IntegrationRow & { config: SmsGroupConfig } => r.kind === 'sms_group';
 export const isAgent = (r: IntegrationRow): r is IntegrationRow & { config: AgentConfig } => r.kind === 'agent';
+
+type GroupRow = IntegrationRow & { config: SmsGroupConfig };
+
+/** Grupa rezerwuje prefiks, gdy prefiks spełnia regułę z 1.15 i grupa nie jest oznaczona jako duplikat. */
+const reservesPrefix = (g: GroupRow): boolean => prefixProblem(g.config, g.prefixDuplicate === 1) === null;
 
 /** 24 bajty losowe = 32 znaki base64url; tyle samo entropii co klucz API. */
 export const newHookId = (): string => randomBytes(24).toString('base64url');
@@ -109,7 +119,8 @@ export class IntegrationsRepo {
   update(id: number, p: IntegrationPatch, at: Date): void {
     this.db.transaction(() => {
       this.db.prepare(
-        'UPDATE integrations SET name = ?, service_id = ?, orig = ?, preset = ?, enabled = ?, config = ?, store_payloads = ?, updated_at = ? WHERE id = ?',
+        // Zapis formularza zdejmuje znacznik duplikatu: formularz grupy przepuszcza wyłącznie prefiks, którego nie rezerwuje inna grupa.
+        'UPDATE integrations SET name = ?, service_id = ?, orig = ?, preset = ?, enabled = ?, config = ?, store_payloads = ?, prefix_duplicate = 0, updated_at = ? WHERE id = ?',
       ).run(p.name, p.serviceId, p.orig, p.preset, p.enabled, JSON.stringify(p.config), p.storePayloads, at.toISOString(), id);
       if (p.secrets !== undefined) {
         const merged = { ...this.secrets(id) };
@@ -207,6 +218,72 @@ export class IntegrationsRepo {
     ).all(serviceId, accountId, now.toISOString()) as Array<{ id: number; name: string; kind: IntegrationKind }>;
   }
 
+  /**
+   * Włączone grupy SMS kluczy konta, które nasłuchują usługi: czynny klucz z dostępem do usługi, wybrana usługa
+   * grupy pusta albo równa (ten sam warunek co `RECEIVED_LISTENER_SQL`). Bez grup, których konfiguracja nie
+   * przechodzi sprawdzenia, ale razem z grupami z problemem prefiksu: odbiornik zapisuje im wpis w dzienniku.
+   */
+  groupsListening(accountId: number, serviceId: string, now: Date): GroupRow[] {
+    const raws = this.db.prepare(
+      `SELECT DISTINCT ${I_COLUMNS} FROM integrations i
+         JOIN api_keys k ON k.id = i.api_key_id
+         JOIN api_key_services s ON s.api_key_id = k.id AND s.service_id = ?
+        WHERE k.account_id = ? AND i.kind = 'sms_group' AND ${RECEIVED_LISTENER_SQL}
+          AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)
+        ORDER BY i.id`,
+    ).all(serviceId, accountId, now.toISOString()) as Raw[];
+    return rowsOf(raws).filter(isSmsGroup);
+  }
+
+  /**
+   * Grupy, które rezerwują prefiks, w kolejności pierwszeństwa: najpierw włączone, potem starsze, potem
+   * według identyfikatora. Wszystkie konta i klucze. Grupa z konfiguracją, która nie przechodzi sprawdzenia,
+   * nie rezerwuje prefiksu.
+   */
+  private reservingGroups(): GroupRow[] {
+    const raws = this.db.prepare(
+      `SELECT ${COLUMNS} FROM integrations WHERE kind = 'sms_group' ORDER BY enabled DESC, created_at, id`,
+    ).all() as Raw[];
+    return rowsOf(raws).filter(isSmsGroup).filter(reservesPrefix);
+  }
+
+  /** Grupa, która rezerwuje ten sam prefiks (po `foldText`), z pominięciem grupy `exceptId`; sprawdzenie unikalności. */
+  prefixTaken(prefix: string, exceptId: number | null): { id: number; name: string } | null {
+    const holder = this.reservingGroups().find((g) => g.id !== exceptId && samePrefix(g.config.prefix, prefix));
+    return holder ? { id: holder.id, name: holder.name } : null;
+  }
+
+  /** Nazwa grupy, która zachowała prefiks grupy `id`, do przyczyny „prefiks używany przez grupę …”. */
+  prefixHolderName(id: number): string | null {
+    const group = this.get(id);
+    if (!group || !isSmsGroup(group) || group.config.prefix === '') return null;
+    return this.prefixTaken(group.config.prefix, id)?.name ?? null;
+  }
+
+  /**
+   * Ustala duplikaty prefiksu wśród grup, które rezerwują prefiks: w każdym prefiksie (po `foldText`) zostaje
+   * pierwsza grupa w kolejności pierwszeństwa, a pozostałe dostają trwały znacznik. Start bramki wywołuje to
+   * po migracjach; bez duplikatów niczego nie zmienia. Zwraca oznaczone grupy razem z grupą, która zachowała prefiks.
+   */
+  markPrefixDuplicates(): Array<{ id: number; holderId: number }> {
+    return this.db.transaction(() => {
+      const holders = new Map<string, number>();
+      const marked: Array<{ id: number; holderId: number }> = [];
+      const mark = this.db.prepare('UPDATE integrations SET prefix_duplicate = 1 WHERE id = ?');
+      for (const g of this.reservingGroups()) {
+        const key = foldText(g.config.prefix);
+        const holderId = holders.get(key);
+        if (holderId === undefined) {
+          holders.set(key, g.id);
+          continue;
+        }
+        mark.run(g.id);
+        marked.push({ id: g.id, holderId });
+      }
+      return marked.sort((a, b) => a.id - b.id);
+    })();
+  }
+
   setEnabled(id: number, enabled: boolean, at: Date): void {
     this.db.prepare('UPDATE integrations SET enabled = ?, updated_at = ? WHERE id = ?').run(enabled ? 1 : 0, at.toISOString(), id);
   }
@@ -217,14 +294,17 @@ export class IntegrationsRepo {
 
   /**
    * Kopia integracji pod nową nazwą: ta sama konfiguracja i sekrety (ten sam klucz główny), wyłączona,
-   * przychodząca dostaje nowy adres wejściowy. Zwraca identyfikator kopii.
+   * przychodząca dostaje nowy adres wejściowy. Kopia grupy SMS dostaje pusty prefiks, bo prefiks jest unikalny
+   * w bramce: administrator ustawia nowy w formularzu przed włączeniem. Zwraca identyfikator kopii.
    */
   copy(id: number, name: string, at: Date): number {
     const source = this.get(id);
     if (!source) throw new Error(`Integracja ${id} nie istnieje.`);
     const info = this.db.prepare(
       `INSERT INTO integrations (name, kind, api_key_id, service_id, orig, preset, enabled, hook_id, config, secrets_enc, store_payloads, created_at, updated_at)
-       SELECT ?, kind, api_key_id, service_id, orig, preset, 0, ?, config, secrets_enc, store_payloads, ?, ? FROM integrations WHERE id = ?`,
+       SELECT ?, kind, api_key_id, service_id, orig, preset, 0, ?,
+              CASE WHEN kind = 'sms_group' THEN json_set(config, '$.prefix', '') ELSE config END,
+              secrets_enc, store_payloads, ?, ? FROM integrations WHERE id = ?`,
     ).run(name, source.kind === 'webhook_in' ? newHookId() : null, at.toISOString(), at.toISOString(), id);
     return Number(info.lastInsertRowid);
   }
