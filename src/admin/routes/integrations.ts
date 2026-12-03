@@ -24,7 +24,7 @@ import { PRIVATE_MAIL_MESSAGE, PRIVATE_TARGET_MESSAGE, hostTarget, systemResolve
 import { guardedConnect, type MailboxAuth } from '../../integrations/mail/client.ts';
 import { imapTarget, m365MailboxAuth } from '../../m365/mailbox.ts';
 import { isSmsGroup, type BrokenIntegration, type IntegrationRow } from '../../store/integrations.ts';
-import { prefixProblem, prefixProblemReason } from '../../integrations/group/prefix.ts';
+import { PREFIX_RELEASED_REASON, prefixProblem, prefixProblemReason } from '../../integrations/group/prefix.ts';
 import { BROKEN_LOG_LIMIT, buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
 import { formToConfig, formValues, type ExistingSecrets } from '../integration-form.ts';
 import { detectSimple, hasSimple, simpleDefaults, simpleLabels, simpleToValues, simpleValuesFromBody, type SimpleValues } from '../simple-form.ts';
@@ -79,7 +79,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     if (!isSmsGroup(row)) return null;
     const problem = prefixProblem(row.config, row.prefixDuplicate === 1);
     if (problem === null) return null;
-    return prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id, now()) : null);
+    const holder = problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id, now()) : null;
+    return prefixProblemReason(problem, holder === null ? null : { name: holder });
   };
 
   const viewOf = (row: IntegrationRow, since: Date): IntegrationView => {
@@ -969,7 +970,9 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     // Grupę z problemem prefiksu przywraca wyłącznie zapis formularza z poprawnym prefiksem (1.15).
     const prefixReason = enabled ? prefixReasonOf(row as IntegrationRow) : null;
     if (prefixReason !== null) {
-      render.flash(request, 'fail', `Grupy ${row.name} nie można włączyć: ${prefixReason}. Ustaw prefiks w formularzu grupy.`);
+      // Prefiks zwolniony: grupę przywraca sam zapis formularza, a zmiana prefiksu wymagałaby przestawienia nadawców.
+      const action = prefixReason === PREFIX_RELEASED_REASON ? 'Zapisz grupę w formularzu. Dotychczasowy prefiks może pozostać bez zmian.' : 'Ustaw prefiks w formularzu grupy.';
+      render.flash(request, 'fail', `Grupy ${row.name} nie można włączyć: ${prefixReason}. ${action}`);
       return reply.redirect(`/integracje/${row.id}`, 302);
     }
     deps.integrations.setEnabled(row.id, enabled, now());

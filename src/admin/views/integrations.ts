@@ -14,6 +14,7 @@ import { gatewayAddressPanel, gatewayAddressWarning, scopesWords } from './agent
 import { connectionsSection, type ConnectionListItem } from './agent-connections.ts';
 import { esc } from './layout.ts';
 import { apiAddressPanel, fullUrl } from './settings.ts';
+import { PREFIX_RELEASED_REASON } from '../../integrations/group/prefix.ts';
 
 export interface IntegrationView {
   row: IntegrationRow;
@@ -146,10 +147,22 @@ const lastEventCell = (e: IntegrationEventRow | null): string => e === null ? '<
 
 const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
 
-/** Ostrzeżenie na stronie grupy z problemem prefiksu (1.15), z przyczyną. */
-export const prefixWarning = (reason: string): string =>
-  `Bramka nie uruchamia tej grupy, ponieważ jej prefiks nie spełnia zasad: ${reason}. Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. `
-  + 'Grupa zacznie działać po zapisie poprawnego prefiksu w formularzu grupy.';
+/**
+ * Ostrzeżenie na stronie grupy z problemem prefiksu (1.15), z przyczyną. Formularz zostawia wyłączoną grupę wyłączoną,
+ * dlatego ostrzeżenie wyłączonej grupy nie obiecuje działania po samym zapisie. Przy prefiksie zwolnionym wystarczy
+ * zapis formularza z dotychczasowym prefiksem.
+ */
+export function prefixWarning(reason: string, enabled: boolean): string {
+  if (reason === PREFIX_RELEASED_REASON) {
+    return `Bramka nie uruchamia tej grupy do chwili jej ponownego zapisu. Przyczyną jest „${reason}”. `
+      + 'Ten prefiks zachowała wcześniej inna grupa, która została usunięta albo zmieniła prefiks. '
+      + (enabled ? 'Grupa zacznie działać po zapisie w formularzu grupy' : 'Po zapisie w formularzu grupę można włączyć')
+      + ', a dotychczasowy prefiks może pozostać bez zmian.';
+  }
+  return `Bramka nie uruchamia tej grupy do chwili poprawienia prefiksu. Przyczyną jest „${reason}”. `
+    + 'Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. '
+    + (enabled ? 'Grupa zacznie działać po zapisie poprawnego prefiksu w formularzu grupy.' : 'Po zapisie poprawnego prefiksu w formularzu grupę można włączyć.');
+}
 
 function brokenRow(v: BrokenView): string {
   const b = v.broken;
@@ -1173,7 +1186,7 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     </div>
   </div>
   <div class="scroll">
-    ${d.view.prefixProblem ? `<div class="warn">${esc(prefixWarning(d.view.prefixProblem))} <a href="${esc(problemUrl('grupa-prefiks'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>` : ''}
+    ${d.view.prefixProblem ? `<div class="warn">${esc(prefixWarning(d.view.prefixProblem, row.enabled === 1))} <a href="${esc(problemUrl('grupa-prefiks'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>` : ''}
     ${row.kind === 'agent' ? gatewayAddressWarning(d.apiUrl, 'na dole strony') : ''}
     ${mailbox}
     <div class="panel">

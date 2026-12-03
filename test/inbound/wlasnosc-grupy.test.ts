@@ -169,6 +169,17 @@ describe('grupy z problemem prefiksu', () => {
     expect(notified.map((n) => n[2])).toEqual(['Alarmy zapasowe: prefiks używany przez grupę Alarmy serwerowni']);
   });
 
+  it('8a. po usunięciu grupy, która zachowała prefiks, duplikat podaje w dzienniku i powiadomieniu prefiks zwolniony', async () => {
+    const duplikat = groupOn(crm, 'Alarmy zapasowe', { mode: 'system', origs: ['Serwis-Net'], prefix: 'KOD7319' }, { createdAt: new Date(NOW.getTime() + 1000) });
+    expect(integrations.markPrefixDuplicates(NOW)).toEqual([{ id: duplikat, holderId: alarmy }]);
+    integrations.remove(alarmy);
+    expect(integrations.prefixTaken('KOD7319', duplikat, NOW)).toBeNull();
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row.ownerKeyId).toBeNull();
+    expect(log(duplikat)).toEqual([['error', 'prefiks zwolniony przez inną grupę']]);
+    expect(notified.map((n) => n[2])).toEqual(['Alarmy zapasowe: prefiks zwolniony przez inną grupę']);
+  });
+
   it('9. grupa na odwołanym kluczu nie zatrzymuje po starcie działającej grupy z tym samym prefiksem', async () => {
     const oldKey = deps.apiKeys.insert(keyInput(accountId, { name: 'Monitoring 2025', keyPrefix: 'mon0', webhookUrl: null, inboundSubscribed: 0 }));
     const stara = groupOn(oldKey, 'Alarmy serwerowni 2025', { mode: 'system', origs: ['Serwis-Net'], prefix: 'kod7319' }, { createdAt: new Date('2025-06-01T08:00:00Z') });

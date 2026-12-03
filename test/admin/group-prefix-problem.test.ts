@@ -181,6 +181,64 @@ describe('grupa z problemem prefiksu w panelu', () => {
   });
 });
 
+describe('duplikat po zwolnieniu prefiksu przez grupę, która go zachowała', () => {
+  let holder: number;
+  let dup: number;
+  beforeEach(() => {
+    holder = group('Ekipa serwisowa', { prefix: 'serwis' });
+    dup = group('Ekipa zapasowa', { prefix: 'SERWIS' }, { enabled: 0 });
+    markDuplicate(dup);
+  });
+  const rowOf = (list: string, name: string) => list.slice(list.indexOf(name), list.indexOf('</tr>', list.indexOf(name)));
+
+  it('po usunięciu posiadacza strona i lista podają przyczynę „prefiks zwolniony przez inną grupę” i zalecają sam zapis', async () => {
+    await post(`/integracje/${holder}/usun`);
+    const detail = (await get(`/integracje/${dup}`)).body;
+    expect(detail).toContain('Bramka nie uruchamia tej grupy do chwili jej ponownego zapisu. Przyczyną jest „prefiks zwolniony przez inną grupę”. '
+      + 'Ten prefiks zachowała wcześniej inna grupa, która została usunięta albo zmieniła prefiks. '
+      + 'Po zapisie w formularzu grupę można włączyć, a dotychczasowy prefiks może pozostać bez zmian.');
+    expect(detail).not.toContain('prefiks używany przez inną grupę');
+    const row = rowOf((await get('/integracje')).body, 'Ekipa zapasowa');
+    expect(row).toContain('błąd konfiguracji');
+    expect(row).toContain('prefiks zwolniony przez inną grupę');
+  });
+
+  it('po zmianie prefiksu posiadacza odmowa „Włącz” zaleca zapis grupy bez zmiany prefiksu', async () => {
+    expect((await post(`/integracje/${holder}/edytuj`, formBody({ name: 'Ekipa serwisowa', prefix: 'ekipa' }))).statusCode).toBe(302);
+    await post(`/integracje/${dup}/wlacz`);
+    expect(h.integrations.get(dup)!.enabled).toBe(0);
+    expect((await get(`/integracje/${dup}`)).body).toContain(
+      'Grupy Ekipa zapasowa nie można włączyć: prefiks zwolniony przez inną grupę. Zapisz grupę w formularzu. Dotychczasowy prefiks może pozostać bez zmian.');
+  });
+
+  it('ponowny zapis z dotychczasowym prefiksem zdejmuje znacznik bez zmiany prefiksu', async () => {
+    await post(`/integracje/${holder}/usun`);
+    const res = await post(`/integracje/${dup}/edytuj`, formBody({ name: 'Ekipa zapasowa', prefix: 'SERWIS' }));
+    expect(res.statusCode).toBe(302);
+    expect(h.integrations.get(dup)!.prefixDuplicate).toBe(0);
+    expect((h.integrations.get(dup)!.config as SmsGroupConfig).prefix).toBe('SERWIS');
+  });
+});
+
+describe('ostrzeżenie na stronie grupy z problemem prefiksu', () => {
+  it('grupa włączona: przyczyna w cudzysłowie, a grupa zacznie działać po zapisie poprawnego prefiksu', async () => {
+    const id = group('Magazyn centralny', { prefix: '' });
+    expect((await get(`/integracje/${id}`)).body).toContain('Bramka nie uruchamia tej grupy do chwili poprawienia prefiksu. Przyczyną jest „grupa bez prefiksu”. '
+      + 'Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. Grupa zacznie działać po zapisie poprawnego prefiksu w formularzu grupy.');
+  });
+
+  it('grupa wyłączona: ostrzeżenie nie obiecuje działania po samym zapisie, a zapis zostawia grupę wyłączoną', async () => {
+    const id = group('Magazyn', { prefix: '' }, { enabled: 0 });
+    const detail = (await get(`/integracje/${id}`)).body;
+    expect(detail).toContain('Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. Po zapisie poprawnego prefiksu w formularzu grupę można włączyć.');
+    expect(detail).not.toContain('Grupa zacznie działać');
+    expect((await get(`/integracje/${id}/edytuj`)).body).not.toMatch(/name="enabled"[^>]*checked/);
+    const { enabled: _, ...fields } = formBody({ name: 'Magazyn', prefix: 'magazyn' });
+    expect((await post(`/integracje/${id}/edytuj`, fields)).statusCode).toBe(302);
+    expect(h.integrations.get(id)!.enabled).toBe(0);
+  });
+});
+
 describe('teksty o prefiksie', () => {
   it('podpowiedź sekcji „Prefiks” mówi o spacji albo dwukropku, unikalności i kluczu grupy, bez zdania o pustym polu', async () => {
     const form = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa')).body;

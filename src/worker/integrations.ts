@@ -196,7 +196,8 @@ export function notePrefixProblems(deps: IntegrationEmitDeps, hits: SmsGroupInte
     try {
       const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
       if (problem === null) continue;
-      const reason = prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(group.id, now) : null);
+      const holder = problem === 'duplicate' ? deps.integrations.prefixHolderName(group.id, now) : null;
+      const reason = prefixProblemReason(problem, holder === null ? null : { name: holder });
       deps.integrationEvents.record({
         integrationId: group.id, at: now, result: 'error', reason, logLimit: group.config.eventLogLimit,
         sourceIp: event.from, inboundId: event.id, payload: group.storePayloads === 1 ? JSON.stringify(event) : null,

@@ -25,13 +25,25 @@ export function prefixProblem(config: Pick<SmsGroupConfig, 'prefix' | 'mode'>, d
   return duplicate ? 'duplicate' : null;
 }
 
-/** Przyczyna do dziennika grupy, panelu i komunikatu agenta. `holder`: nazwa grupy, która zachowała prefiks. */
-export function prefixProblemReason(problem: PrefixProblem, holder: string | null): string {
+/**
+ * Grupa, która zachowała prefiks duplikatu: `{ name }` z nazwą albo `{ name: null }`, gdy nazwy nie wolno pokazać
+ * (agent innego klucza). `null`: prefiksu nie rezerwuje już żadna grupa, bo grupa, która go zachowała, została
+ * usunięta albo zmieniła prefiks. Znacznik duplikatu zostaje, a grupę przywraca sam zapis formularza.
+ */
+export type PrefixHolder = { name: string | null } | null;
+
+/** Przyczyna duplikatu, którego prefiksu nie rezerwuje już żadna grupa. */
+export const PREFIX_RELEASED_REASON = 'prefiks zwolniony przez inną grupę';
+
+/** Przyczyna do dziennika grupy, panelu i komunikatu agenta. `holder` dotyczy wyłącznie duplikatu. */
+export function prefixProblemReason(problem: PrefixProblem, holder: PrefixHolder): string {
   switch (problem) {
     case 'missing': return 'grupa bez prefiksu';
     case 'colon': return 'prefiks zawiera dwukropek';
     case 'invalid': return 'prefiks niezgodny z zasadami grupy';
-    case 'duplicate': return holder === null ? 'prefiks używany przez inną grupę' : `prefiks używany przez grupę ${holder}`;
+    case 'duplicate':
+      if (holder === null) return PREFIX_RELEASED_REASON;
+      return holder.name === null ? 'prefiks używany przez inną grupę' : `prefiks używany przez grupę ${holder.name}`;
   }
 }
 

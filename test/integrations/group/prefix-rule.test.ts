@@ -28,9 +28,10 @@ describe('prefixProblem: reguła prefiksu grupy z 1.15', () => {
     ['missing', null, 'grupa bez prefiksu'],
     ['colon', null, 'prefiks zawiera dwukropek'],
     ['invalid', null, 'prefiks niezgodny z zasadami grupy'],
-    ['duplicate', 'Dyżur IT', 'prefiks używany przez grupę Dyżur IT'],
-    ['duplicate', null, 'prefiks używany przez inną grupę'],
-  ] as const)('prefixProblemReason(%s, %s) = %s', (problem, holder, expected) => expect(prefixProblemReason(problem, holder)).toBe(expected));
+    ['duplicate', { name: 'Dyżur IT' }, 'prefiks używany przez grupę Dyżur IT'],
+    ['duplicate', { name: null }, 'prefiks używany przez inną grupę'],
+    ['duplicate', null, 'prefiks zwolniony przez inną grupę'],
+  ] as const)('prefixProblemReason(%s, %o) = %s', (problem, holder, expected) => expect(prefixProblemReason(problem, holder)).toBe(expected));
 
   it('samePrefix porównuje bez wielkości liter i polskich znaków', () => {
     expect(samePrefix('Łódź', 'lodz')).toBe(true);

@@ -339,7 +339,8 @@ describe('grupa z problemem prefiksu (1.15)', () => {
     markDuplicate(serwis);
     const e = agentError(() => sendDraft(deps, ctx(), preview.draftId, NOW));
     expect(e.code).toBe('group_unknown');
-    expect(e.message).toBe(refusal('SERWIS', 'prefiks używany przez inną grupę'));
+    // Żadna inna grupa nie rezerwuje prefiksu SERWIS: znacznik bez posiadacza oznacza prefiks zwolniony.
+    expect(e.message).toBe(refusal('SERWIS', 'prefiks zwolniony przez inną grupę'));
     expect(count('messages')).toBe(0);
     expect(count('packages')).toBe(0);
     expect(deps.guards.peek(seed.integrationId, 60, NOW)).toMatchObject({ count: 0 });

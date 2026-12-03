@@ -420,7 +420,7 @@ function refuseBrokenGroup(deps: AgentDeps, ctx: ConnectionContext, group: SmsGr
   const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
   if (problem === null) return;
   const taken = problem === 'duplicate' ? deps.integrations.prefixTaken(group.config.prefix, group.id, now) : null;
-  const holder = taken !== null && deps.integrations.get(taken.id)?.apiKeyId === ctx.key.id ? taken.name : null;
+  const holder = taken === null ? null : { name: deps.integrations.get(taken.id)?.apiKeyId === ctx.key.id ? taken.name : null };
   throw new AgentError('group_unknown', `Grupa ${group.name} nie działa: ${prefixProblemReason(problem, holder)}. Prefiks grupy ustawia administrator bramki.`);
 }
 
