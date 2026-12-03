@@ -47,6 +47,19 @@ export function prefixProblemReason(problem: PrefixProblem, holder: PrefixHolder
   }
 }
 
+/**
+ * Przyczyna problemu prefiksu grupy albo null, gdy grupa nie ma problemu. `holderName` podaje nazwę grupy, która
+ * zachowała prefiks duplikatu (`IntegrationsRepo.prefixHolderName`); brak nazwy oznacza prefiks zwolniony.
+ */
+export function groupPrefixReason(
+  group: { id: number; config: Pick<SmsGroupConfig, 'prefix' | 'mode'>; prefixDuplicate: number }, holderName: (id: number) => string | null,
+): string | null {
+  const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
+  if (problem === null) return null;
+  const holder = problem === 'duplicate' ? holderName(group.id) : null;
+  return prefixProblemReason(problem, holder === null ? null : { name: holder });
+}
+
 export type PrefixMatch = { ok: true; body: string } | { ok: false; reason: 'no_prefix' | 'empty' };
 
 /**

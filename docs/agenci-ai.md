@@ -668,6 +668,10 @@ człowiek. Taką rozsyłkę anuluje w razie potrzeby administrator w panelu bram
 integracji anuluje je od razu. Odwołany albo wygasły klucz API integracji powoduje anulowanie rozsyłki
 w chwili przekazania.
 
+Rozsyłkę do grupy wstrzymuje także wyłączenie grupy albo problem z jej prefiksem. Opis problemu
+z prefiksem znajdziesz w punkcie [Grupa SMS w stanie „błąd konfiguracji” po aktualizacji do 1.15](problemy.md#grupa-prefiks).
+Bramka przekazuje taką rozsyłkę po włączeniu grupy albo po przywróceniu jej działania w formularzu.
+
 Jeżeli bramka nie przekaże rozsyłki w ciągu 60 minut od terminu, na przykład z powodu wyłączonej integracji
 albo przerwy w pracy bramki, rozsyłka przechodzi w stan „Termin minął”. Bramka nie wysyła jej wtedy
 samoczynnie, a decyzję podejmuje administrator. Opis znajdziesz w punkcie

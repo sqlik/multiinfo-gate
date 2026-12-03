@@ -500,7 +500,7 @@ describe('rozsyłka z terminem przechowywana przez bramkę', () => {
     });
     const group = h.integrations.insert({
       name: 'SERWIS', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa',
-      enabled: 1, config: defaultSmsGroupConfig(), secrets: {}, storePayloads: 0, createdAt: NOW,
+      enabled: 1, config: { ...defaultSmsGroupConfig(), prefix: 'serwis' }, secrets: {}, storePayloads: 0, createdAt: NOW,
     });
     const conn = h.agentConnections.insert({ integrationId: agent, name: 'Ewa Nowak', method: 'token', expiresAt: null, createdBy: 'janek', createdAt: NOW });
     seedPending('pkg_o', 'overdue', group);
@@ -510,6 +510,19 @@ describe('rozsyłka z terminem przechowywana przez bramkę', () => {
     expect(jobs()).toEqual([]);
     expect((await page('/rozsylki/pkg_o')).body)
       .toContain('Integracja Agent AI - biuro handlowe, która zleciła rozsyłkę, jest wyłączona. Należy ją włączyć albo anulować rozsyłkę.');
+  });
+
+  it('POST wyslij-teraz dla rozsyłki grupy bez prefiksu: ostrzeżenie z przyczyną, stan bez zmian', async () => {
+    const group = h.integrations.insert({
+      name: 'Ekipa serwisowa', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa',
+      enabled: 1, config: defaultSmsGroupConfig(), secrets: {}, storePayloads: 0, createdAt: NOW,
+    });
+    seedPending('pkg_o', 'overdue', group);
+    await post('/rozsylki/pkg_o/wyslij-teraz');
+    expect(h.packages.get('pkg_o')!.status).toBe('overdue');
+    expect(jobs()).toEqual([]);
+    expect((await page('/rozsylki/pkg_o')).body)
+      .toContain('Grupa Ekipa serwisowa, która zleciła rozsyłkę, nie działa: grupa bez prefiksu. Należy przywrócić działanie grupy w formularzu albo anulować rozsyłkę.');
   });
 
   it('POST wyslij-teraz przy koncie wstrzymanym: ostrzeżenie, stan overdue bez zmian, bez zadania przekazania', async () => {

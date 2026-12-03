@@ -13,7 +13,8 @@ import { pauseForCertificate } from './certificate.ts';
 import { unzipFirstFile } from '../multiinfo/zip.ts';
 import type { Job } from '../store/jobs.ts';
 import type { AccountRow } from '../store/accounts.ts';
-import type { IntegrationRow } from '../store/integrations.ts';
+import { groupPrefixReason } from '../integrations/group/prefix.ts';
+import { isSmsGroup, type IntegrationRow } from '../store/integrations.ts';
 import type { PackageRow } from '../store/packages.ts';
 import { warsawShort } from '../time/warsaw.ts';
 import { SEND_BACKOFF_MS, type WorkerDeps } from './send.ts';
@@ -172,26 +173,34 @@ export function cancelReason(deps: Pick<WorkerDeps, 'accounts' | 'apiKeys'>, pkg
 }
 
 /**
- * Wyłączona integracja zlecająca rozsyłkę: integracja rozsyłki albo integracja agenta, którego połączenie ją zleciło.
- * Rozsyłka agenta do grupy ma w `integration_id` grupę, a wyłączenie integracji agenta wstrzymuje ją tak samo.
+ * Integracja zlecająca rozsyłkę, która wstrzymuje przekazanie: integracja rozsyłki albo integracja agenta, którego
+ * połączenie ją zleciło. Rozsyłka agenta do grupy ma w `integration_id` grupę, a wyłączenie integracji agenta wstrzymuje
+ * ją tak samo. Grupa z problemem prefiksu (1.15) nie działa w całości, dlatego wstrzymuje rozsyłkę jak grupa wyłączona;
+ * `prefixReason` podaje wtedy przyczynę. Problem prefiksu ma pierwszeństwo, bo „Włącz” takiej grupy nie włączy.
  */
-export function disabledOrderingIntegration(deps: Pick<WorkerDeps, 'integrations' | 'packages'>, pkg: PackageRow): IntegrationRow | undefined {
+export function blockedOrderingIntegration(
+  deps: Pick<WorkerDeps, 'integrations' | 'packages'>, pkg: PackageRow, now: Date,
+): { row: IntegrationRow; prefixReason: string | null } | undefined {
   const agentIntegrationId = pkg.agentConnectionId === null ? null : deps.packages.agentIntegrationOf(pkg.id);
   for (const id of [pkg.integrationId, agentIntegrationId]) {
     const row = id === null ? undefined : deps.integrations?.get(id);
-    if (row?.enabled === 0) return row;
+    if (!row) continue;
+    const prefixReason = isSmsGroup(row) ? groupPrefixReason(row, (g) => deps.integrations!.prefixHolderName(g, now)) : null;
+    if (prefixReason !== null || row.enabled === 0) return { row, prefixReason };
   }
   return undefined;
 }
 
 /**
  * Przeszkoda, która wstrzymuje przekazanie bez anulowania: konto wstrzymane albo wyłączone, integracja zlecająca
- * wyłączona. Odwołanie połączenia agenta nie wstrzymuje, ponieważ wysyłkę zatwierdził człowiek.
+ * wyłączona albo grupa z problemem prefiksu. Odwołanie połączenia agenta nie wstrzymuje, ponieważ wysyłkę zatwierdził człowiek.
  */
-function waitReason(deps: WorkerDeps, pkg: PackageRow, account: AccountRow): string | null {
+function waitReason(deps: WorkerDeps, pkg: PackageRow, account: AccountRow, now: Date): string | null {
   if (account.pausedReason) return account.pausedReason;
   if (account.active === 0) return 'Konto jest wyłączone.';
-  if (disabledOrderingIntegration(deps, pkg)) return 'Integracja zlecająca rozsyłkę jest wyłączona.';
+  const blocked = blockedOrderingIntegration(deps, pkg, now);
+  if (blocked?.prefixReason) return `Grupa ${blocked.row.name}, która zleciła rozsyłkę, nie działa: ${blocked.prefixReason}.`;
+  if (blocked) return 'Integracja zlecająca rozsyłkę jest wyłączona.';
   return null;
 }
 
@@ -240,7 +249,7 @@ function beginScheduledHandover(job: Job, deps: WorkerDeps, pkg: PackageRow, now
     return null;
   }
   const account = deps.accounts.get(pkg.accountId)!;
-  const wait = waitReason(deps, pkg, account);
+  const wait = waitReason(deps, pkg, account, now);
   if (wait !== null) {
     deps.jobs.defer(job.id, new Date(now.getTime() + PAUSED_RECHECK_MS), wait);
     return null;

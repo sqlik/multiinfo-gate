@@ -24,7 +24,7 @@ import { PRIVATE_MAIL_MESSAGE, PRIVATE_TARGET_MESSAGE, hostTarget, systemResolve
 import { guardedConnect, type MailboxAuth } from '../../integrations/mail/client.ts';
 import { imapTarget, m365MailboxAuth } from '../../m365/mailbox.ts';
 import { isSmsGroup, type BrokenIntegration, type IntegrationRow } from '../../store/integrations.ts';
-import { PREFIX_RELEASED_REASON, prefixProblem, prefixProblemReason } from '../../integrations/group/prefix.ts';
+import { PREFIX_RELEASED_REASON, groupPrefixReason } from '../../integrations/group/prefix.ts';
 import { BROKEN_LOG_LIMIT, buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
 import { formToConfig, formValues, type ExistingSecrets } from '../integration-form.ts';
 import { detectSimple, hasSimple, simpleDefaults, simpleLabels, simpleToValues, simpleValuesFromBody, type SimpleValues } from '../simple-form.ts';
@@ -75,13 +75,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
    * Przyczyna problemu z prefiksem grupy (1.15) albo null. Panel ma jednego administratora, dlatego przyczyna duplikatu
    * podaje nazwę grupy, która zachowała prefiks, także grupy innego konta.
    */
-  const prefixReasonOf = (row: IntegrationRow): string | null => {
-    if (!isSmsGroup(row)) return null;
-    const problem = prefixProblem(row.config, row.prefixDuplicate === 1);
-    if (problem === null) return null;
-    const holder = problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id, now()) : null;
-    return prefixProblemReason(problem, holder === null ? null : { name: holder });
-  };
+  const prefixReasonOf = (row: IntegrationRow): string | null =>
+    isSmsGroup(row) ? groupPrefixReason(row, (id) => deps.integrations.prefixHolderName(id, now())) : null;
 
   const viewOf = (row: IntegrationRow, since: Date): IntegrationView => {
     const key = deps.apiKeys.get(row.apiKeyId);
