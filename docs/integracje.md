@@ -1298,8 +1298,9 @@ zamkniętej, gdy jedyny członek pisze do siebie. Przy włączonym przechowywani
 zawiera zdarzenie odebranej wiadomości, a odnośnik **Użyj jako próbki** wpisuje numer nadawcy
 i treść w pola próbki.
 
-Wpis „błąd” z przyczyną dotyczącą prefiksu powstaje wtedy, gdy uprawniony nadawca wyśle SMS, który
-przed wersją 1.15 trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
+Wpis „błąd” z przyczyną dotyczącą prefiksu powstaje w dzienniku włączonej grupy po każdym starcie
+bramki, w tym po aktualizacji. Taki wpis powstaje także wtedy, gdy uprawniony nadawca wyśle SMS,
+który przed wersją 1.15 trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
 administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla grupy.
 
 Szczegóły odebranej wiadomości zawierają wiersz „Grupy SMS” z nazwą każdej grupy, która ją
