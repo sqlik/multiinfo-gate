@@ -176,6 +176,12 @@ const graphemes = new Intl.Segmenter('pl', { granularity: 'grapheme' });
 export const prefixLength = (prefix: string): number => [...graphemes.segment(prefix)].length;
 /** Znak niewidoczny albo sterujący (kategoria Unicode C), na przykład spacja zerowej szerokości: w prefiksie administrator by go nie zobaczył. */
 export const hasInvisible = (text: string): boolean => /\p{C}/u.test(text);
+/**
+ * Znak prefiksu, którego administrator nie zobaczy, a telefon nie wpisze: kategoria C oraz znaki domyślnie ignorowane,
+ * na przykład wypełniacz Hangul albo selektor wariantu. Sprawdzają to formularz i reguła prefiksu z 1.15 (`prefixProblem`),
+ * a schemat odczytu zostaje przy `hasInvisible`, żeby grupa sprzed 1.15 z takim znakiem dała się poprawić w formularzu.
+ */
+export const hasHiddenPrefixChar = (text: string): boolean => /[\p{C}\p{Default_Ignorable_Code_Point}]/u.test(text);
 
 /** Numer znormalizowany jak odbiorcy webhooków: same cyfry z kodem kraju. */
 const groupPhone = z.string().regex(/^\d{11,15}$/, 'numer nieznormalizowany');

@@ -62,6 +62,31 @@ describe('unikalny prefiks przy zapisie formularza', () => {
     expect(res.body).toContain('jest już używany przez grupę Oddział Łódź.');
   });
 
+  it('prefiks w postaci NFD zapisuje się w postaci NFC: koliduje z „Łódź” innej grupy, a bez kolizji pasuje do SMS-a z telefonu', async () => {
+    const nfd = 'Łódź'.normalize('NFD');
+    expect(nfd).not.toBe('Łódź');
+    const other = group('Oddział Łódź', { prefix: 'Łódź' }, { keyId: otherKeyId });
+    expect((await create({ prefix: nfd })).statusCode).toBe(400);
+    h.integrations.remove(other);
+    expect((await create({ prefix: nfd })).statusCode).toBe(302);
+    const saved = h.integrations.list().find((r) => r.name === 'Ekipa serwisowa')!;
+    expect((saved.config as SmsGroupConfig).prefix).toBe('Łódź');
+    const typed = await create({ name: 'Ekipa druga', prefix: nfd, action: 'sprawdz', sampleFrom: '601000001', sampleText: 'Łódź awaria' });
+    expect(typed.body).toContain('Prefiks pasuje</span>');
+  });
+
+  it.each([
+    ['U+3164 wypełniacz Hangul', '\u3164'],
+    ['U+FE0F selektor wariantu', '\uFE0F'],
+    ['U+034F łącznik grafemów', '\u034F'],
+    ['U+FFA0 wypełniacz półszerokości', '\uFFA0'],
+  ])('prefiks ze znakiem domyślnie ignorowanym (%s) odrzucony, także bez kolizji', async (_label, c) => {
+    const res = await create({ prefix: `serwis${c}` });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('Prefiks nie może zawierać znaków niewidocznych ani sterujących.');
+    expect(h.integrations.list().filter((r) => r.kind === 'sms_group')).toHaveLength(0);
+  });
+
   it('„Sprawdź” z zajętym prefiksem pokazuje próbkę bez błędu unikalności', async () => {
     group('Ekipa Południe', { prefix: 'serwis' }, { keyId: otherKeyId });
     const res = await create({ action: 'sprawdz', sampleFrom: '601000001', sampleText: 'serwis awaria pompy' });

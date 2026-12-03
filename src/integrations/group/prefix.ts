@@ -1,4 +1,4 @@
-import { GROUP_LIMITS, hasInvisible, prefixLength, type SmsGroupConfig } from '../config.ts';
+import { GROUP_LIMITS, hasHiddenPrefixChar, prefixLength, type SmsGroupConfig } from '../config.ts';
 import { toGsm } from '../templates.ts';
 
 /** Postać do porównania prefiksu: polskie znaki sprowadzone do łacińskich, małe litery. „Łódź” i „lodz” to ten sam prefiks. */
@@ -12,7 +12,7 @@ export type PrefixProblem = 'missing' | 'colon' | 'invalid' | 'duplicate';
 
 /**
  * Reguła prefiksu: obowiązkowy, bez dwukropka, bez białych znaków, do `GROUP_LIMITS.prefix` znaków,
- * bez znaków niewidocznych i sterujących, w trybie `system` co najmniej `GROUP_LIMITS.systemPrefixMin` grafemów.
+ * bez znaków niewidocznych, sterujących i domyślnie ignorowanych, w trybie `system` co najmniej `GROUP_LIMITS.systemPrefixMin` grafemów.
  * `duplicate` oznacza trwały znacznik duplikatu z `integrations.prefix_duplicate`. Długość liczona jak
  * w formularzu i w schemacie: limit górny po `length`, minimum trybu `system` po grafemach.
  */
@@ -20,7 +20,7 @@ export function prefixProblem(config: Pick<SmsGroupConfig, 'prefix' | 'mode'>, d
   const { prefix } = config;
   if (prefix === '') return 'missing';
   if (prefix.includes(':')) return 'colon';
-  if (/\s/.test(prefix) || prefix.length > GROUP_LIMITS.prefix || hasInvisible(prefix)) return 'invalid';
+  if (/\s/.test(prefix) || prefix.length > GROUP_LIMITS.prefix || hasHiddenPrefixChar(prefix)) return 'invalid';
   if (config.mode === 'system' && prefixLength(prefix) < GROUP_LIMITS.systemPrefixMin) return 'invalid';
   return duplicate ? 'duplicate' : null;
 }
