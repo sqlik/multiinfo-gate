@@ -24,7 +24,7 @@ describe('migracja 006', () => {
     expect(cols('messages')).toContain('integration_id');
     expect(cols('inbound_messages')).toEqual(expect.arrayContaining(['external_ref', 'external_integration_id']));
     expect(cols('webhook_deliveries')).toEqual(expect.arrayContaining(['integration_id', 'method', 'headers_enc', 'response_ref']));
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
   });
 });
 
@@ -92,7 +92,7 @@ describe('migracja 010 na bazie 1.8.7 z danymi', () => {
     old.close();
 
     const db = openDatabase(path);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(db.prepare('SELECT id, integration_id, mail_from, requested_by FROM messages').all())
       .toEqual([{ id: 'msg_1', integration_id: integrationId, mail_from: 'dyspozytor@firma.pl', requested_by: null }]);
     expect(db.prepare('SELECT id, integration_id, requested_by, idempotency_key FROM packages').all())
@@ -117,7 +117,7 @@ describe('migracja 011', () => {
   const cols = (db: ReturnType<typeof openDatabase>, t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
   it('zakłada konta Microsoft 365 i ustawienia kanału SMS, dokłada kolumny sposobu logowania SMTP, SMS w regułach i kolejce, wiadomości systemowe', () => {
     const db = openDatabase(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(cols(db, 'm365_accounts')).toEqual(expect.arrayContaining([
       'id', 'name', 'tenant', 'client_id', 'redirect_uri', 'address', 'refresh_enc', 'state', 'error_code', 'error_message',
       'error_since', 'notified_at', 'connected_at', 'connected_by', 'last_refresh_at', 'created_at', 'updated_at',
@@ -161,7 +161,7 @@ describe('migracja 011 na bazie 1.9.0 z danymi', () => {
     old.close();
 
     const db = openDatabase(path);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     const notifications = new NotificationsRepo(db, randomBytes(32));
     expect(notifications.smtp()).toMatchObject({ host: 'smtp.firma.pl', authMode: 'password', m365AccountId: null });
     expect(db.prepare('SELECT config FROM integrations').get()).toEqual({ config });
@@ -204,7 +204,7 @@ describe('migracja 012 na bazie 1.10.0 z danymi', () => {
     old.close();
 
     const db = openDatabase(path);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((r) => r.name);
     expect(tables).toEqual(expect.arrayContaining([
       'link_domains', 'api_key_link_domains', 'api_key_link_targets', 'campaigns', 'campaign_hours', 'campaign_targets', 'short_links',
@@ -264,7 +264,7 @@ describe('migracja 013 na bazie 1.11.3 z grupami', () => {
     old.close();
 
     const db = openDatabase(path);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     const rows = db.prepare('SELECT name, config, updated_at FROM integrations ORDER BY id').all() as Array<{ name: string; config: string; updated_at: string }>;
     expect(JSON.parse(rows[0]!.config)).toEqual({ ...lists, recipients: [
       { phone: '48601000013', name: '' }, { phone: '48601000011', name: '' }, { phone: '48601000012', name: '' },
@@ -286,7 +286,7 @@ describe('migracja 014', () => {
 
   it('migracja 014 tworzy sześć tabel', () => {
     const db = openDatabase(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((r) => r.name);
     expect(tables).toEqual(expect.arrayContaining(['oauth_clients', 'agent_connections', 'oauth_codes', 'oauth_tokens', 'agent_drafts', 'download_links']));
     expect(cols(db, 'oauth_clients')).toEqual(['client_id', 'kind', 'name', 'redirect_uris', 'source_ip', 'created_at', 'fetched_at', 'connected_at']);
@@ -343,9 +343,9 @@ describe('migracja 014', () => {
 });
 
 describe('migracja 015', () => {
-  it('migracja 015: user_version 15', () => {
+  it('migracja 015: baza otwiera się na wersji docelowej', () => {
     const db = openDatabase(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
   });
 
   it('migracja 015: agent_drafts przyjmuje kind file, szkice sprzed migracji zachowane, file_line i file_send_id istnieją', () => {
@@ -364,7 +364,7 @@ describe('migracja 015', () => {
       old.close();
 
       const db = openDatabase(path);
-      expect(db.pragma('user_version', { simple: true })).toBe(15);
+      expect(db.pragma('user_version', { simple: true })).toBe(16);
       expect(db.prepare('SELECT * FROM agent_drafts').all()).toEqual([{
         id: 'drf_1', connection_id: connectionId, kind: 'group', payload: '{"text":"Awaria w hali B"}', created_at: '2026-11-15T08:00:00Z',
         expires_at: '2026-11-15T08:30:00Z', sent_at: '2026-11-15T08:05:00Z', result: '{"kind":"group"}', confirm_hash: 'skrot',
@@ -392,5 +392,42 @@ describe('migracja 015', () => {
     const db = openDatabase(':memory:');
     const cols = (db.prepare("PRAGMA index_info('packages_pending')").all() as Array<{ name: string }>).map((c) => c.name);
     expect(cols).toEqual(['status', 'start_at']);
+  });
+});
+
+describe('migracja 016', () => {
+  it('migracja 016 na bazie 1.14: właściciel i grupa odebranej puste, znacznik duplikatu 0, usunięcie grupy zeruje group_id', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mig-016-'));
+    try {
+      const path = join(root, 'gate.sqlite');
+      const old = openDatabaseRaw(path);
+      applyMigrations(old, { migrations: [...TWELVE, '013-odbiorcy-grupy.sql', '014-agenci-ai.sql', '015-plik-termin.sql'] });
+      expect(old.pragma('user_version', { simple: true })).toBe(15);
+      const key = randomBytes(32);
+      const { apiKeyId } = seedAgentIntegration(old, key);
+      const groupId = new IntegrationsRepo(old, key).insert({
+        name: 'Dyżur IT', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+        config: { ...defaultSmsGroupConfig(), prefix: 'serwis' }, secrets: {}, storePayloads: 0, createdAt: new Date('2026-12-01T08:00:00Z'),
+      });
+      old.prepare(`INSERT INTO inbound_messages (id, account_id, service_id, mi_id, sender, dest, kind, body_hash, protocol_id, coding_scheme, received_at, created_at)
+        VALUES ('in_stary', 1, '24138', '22', '48601000001', '7968', 'text', 'h', 0, 0, '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:02.000Z')`).run();
+      old.close();
+
+      const db = openDatabase(path);
+      expect(db.pragma('user_version', { simple: true })).toBe(16);
+      expect(db.prepare("SELECT owner_key_id, group_id FROM inbound_messages WHERE id = 'in_stary'").get()).toEqual({ owner_key_id: null, group_id: null });
+      expect(db.prepare('SELECT prefix_duplicate FROM integrations WHERE id = ?').get(groupId)).toEqual({ prefix_duplicate: 0 });
+      const fk = (t: string) => db.pragma(`foreign_key_list(${t})`) as Array<{ from: string; table: string; on_delete: string }>;
+      expect(fk('inbound_messages').find((f) => f.from === 'owner_key_id')).toMatchObject({ table: 'api_keys', on_delete: 'NO ACTION' });
+      expect(fk('inbound_messages').find((f) => f.from === 'group_id')).toMatchObject({ table: 'integrations', on_delete: 'SET NULL' });
+      db.prepare("UPDATE inbound_messages SET owner_key_id = ?, group_id = ? WHERE id = 'in_stary'").run(apiKeyId, groupId);
+      db.prepare('DELETE FROM integrations WHERE id = ?').run(groupId);
+      expect(db.prepare("SELECT owner_key_id, group_id FROM inbound_messages WHERE id = 'in_stary'").get()).toEqual({ owner_key_id: apiKeyId, group_id: null });
+      expect(db.pragma('foreign_key_check')).toEqual([]);
+      expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+      db.close();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

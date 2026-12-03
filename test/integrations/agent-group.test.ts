@@ -288,3 +288,86 @@ describe('SMS do grupy z terminem', () => {
     expect(deps.packages.recipients(out.id).map((r) => r.dest)).toEqual(['48601000021', '48601000022']);
   });
 });
+
+describe('grupa z problemem prefiksu (1.15)', () => {
+  const markDuplicate = (id: number): void => { db.prepare('UPDATE integrations SET prefix_duplicate = 1 WHERE id = ?').run(id); };
+  const refusal = (name: string, reason: string) => `Grupa ${name} nie działa: ${reason}. Prefiks grupy ustawia administrator bramki.`;
+
+  it('grupa bez prefiksu: przygotowanie odrzucone z przyczyną, bez szkicu', () => {
+    group('Magazyn centralny', { mode: 'lists', prefix: '', recipients: [{ phone: '48601000041', name: '' }] });
+    const e = agentError(() => prepare('Magazyn centralny'));
+    expect(e.code).toBe('group_unknown');
+    expect(e.message).toBe(refusal('Magazyn centralny', 'grupa bez prefiksu'));
+    expect(count('agent_drafts')).toBe(0);
+  });
+
+  it('prefiks z dwukropkiem: przygotowanie odrzucone z przyczyną', () => {
+    group('Dyżur IT', { mode: 'lists', prefix: 'dyzur:', recipients: [{ phone: '48601000051', name: '' }] });
+    expect(agentError(() => prepare('Dyżur IT')).message).toBe(refusal('Dyżur IT', 'prefiks zawiera dwukropek'));
+  });
+
+  it('duplikat w kluczu agenta: przyczyna podaje grupę, która zachowała prefiks', () => {
+    group('Dyżur IT', { mode: 'lists', prefix: 'dyzur', recipients: [{ phone: '48601000051', name: '' }] });
+    markDuplicate(group('Dyżur zapasowy', { mode: 'lists', prefix: 'DYZUR', recipients: [{ phone: '48601000052', name: '' }] }));
+    expect(agentError(() => prepare('Dyżur zapasowy')).message).toBe(refusal('Dyżur zapasowy', 'prefiks używany przez grupę Dyżur IT'));
+  });
+
+  it('wyszukiwanie po prefiksie grupy z problemem, gdy pasuje wyłącznie ona: odmowa z przyczyną zamiast „nie istnieje albo jest wyłączona”', () => {
+    const otherKey = deps.apiKeys.insert({
+      accountId: seed.accountId, name: 'Biuro handlowe', keyHash: 'h2', keyPrefix: 'p2', defaultServiceId: '24138', defaultOrig: null,
+      maxParts: 9, ratePerMin: 60, webhookUrl: null, webhookSecret: null, serviceIds: ['24138'],
+    });
+    deps.integrations.insert({
+      name: 'Hala B biuro', kind: 'sms_group', apiKeyId: otherKey, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+      config: { ...defaultSmsGroupConfig(), mode: 'lists', prefix: 'hala', recipients: [{ phone: '48601000061', name: '' }] },
+      secrets: {}, storePayloads: 0, createdAt: AGENT_SEED_AT,
+    });
+    markDuplicate(group('Hala B', { mode: 'lists', prefix: 'HALA', recipients: [{ phone: '48601000062', name: '' }] }));
+    const e = agentError(() => prepare('hala'));
+    expect(e.code).toBe('group_unknown');
+    expect(e.message).toBe(refusal('Hala B', 'prefiks używany przez inną grupę'));
+    expect(e.message).not.toContain('biuro');
+  });
+
+  it('grupa trybu „Nadawca z systemu” z problemem prefiksu nadal nie odpowiada na wyszukiwanie po prefiksie', () => {
+    group('Alarmy Twilio', { mode: 'system', prefix: 'alarm:', origs: ['FirmaX'], recipients: [{ phone: '48601000071', name: '' }] });
+    const e = agentError(() => prepare('alarm:'));
+    expect(e.message).toContain('nie istnieje albo jest wyłączona');
+    expect(e.message).not.toContain('Alarmy Twilio nie działa');
+  });
+
+  it('wyszukiwanie po prefiksie wskazuje grupę, która zachowała prefiks, a nie duplikat', () => {
+    const holder = group('Dyżur IT', { mode: 'lists', prefix: 'dyzur', recipients: [{ phone: '48601000051', name: '' }] });
+    markDuplicate(group('Dyżur zapasowy', { mode: 'lists', prefix: 'DYZUR', recipients: [{ phone: '48601000052', name: '' }] }));
+    expect(prepare('dyzur').preview.group).toEqual({ id: holder, name: 'Dyżur IT' });
+  });
+
+  it('duplikat grupy innego klucza: przyczyna bez nazwy cudzej grupy', () => {
+    const otherKey = deps.apiKeys.insert({
+      accountId: seed.accountId, name: 'Biuro handlowe', keyHash: 'h2', keyPrefix: 'p2', defaultServiceId: '24138', defaultOrig: null,
+      maxParts: 9, ratePerMin: 60, webhookUrl: null, webhookSecret: null, serviceIds: ['24138'],
+    });
+    deps.integrations.insert({
+      name: 'Hala B biuro', kind: 'sms_group', apiKeyId: otherKey, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+      config: { ...defaultSmsGroupConfig(), mode: 'lists', prefix: 'hala', recipients: [{ phone: '48601000061', name: '' }] },
+      secrets: {}, storePayloads: 0, createdAt: AGENT_SEED_AT,
+    });
+    markDuplicate(group('Hala B', { mode: 'lists', prefix: 'HALA', recipients: [{ phone: '48601000062', name: '' }] }));
+    const e = agentError(() => prepare('Hala B'));
+    expect(e.message).toBe(refusal('Hala B', 'prefiks używany przez inną grupę'));
+    expect(e.message).not.toContain('biuro');
+  });
+
+  it('grupa oznaczona jako duplikat po podglądzie: wysyłka odrzucona z przyczyną, bez wiadomości i bez zużycia okien', () => {
+    const { preview } = prepare();
+    markDuplicate(serwis);
+    const e = agentError(() => sendDraft(deps, ctx(), preview.draftId, NOW));
+    expect(e.code).toBe('group_unknown');
+    // Żadna inna grupa nie rezerwuje prefiksu SERWIS: znacznik bez posiadacza oznacza prefiks zwolniony.
+    expect(e.message).toBe(refusal('SERWIS', 'prefiks zwolniony przez inną grupę'));
+    expect(count('messages')).toBe(0);
+    expect(count('packages')).toBe(0);
+    expect(deps.guards.peek(seed.integrationId, 60, NOW)).toMatchObject({ count: 0 });
+    expect(deps.guards.peek(serwis, 10, NOW)).toMatchObject({ count: 0 });
+  });
+});

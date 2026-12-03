@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { cancelPackage } from '../../api/cancel-package.ts';
 import { ApiError } from '../../api/errors.ts';
 import { reportCsv } from '../../api/packages.ts';
-import { cancelReason, disabledOrderingIntegration } from '../../worker/packages.ts';
+import { blockedOrderingIntegration, cancelReason } from '../../worker/packages.ts';
 import type { Renderer } from '../render.ts';
 import type { AdminDeps } from '../server.ts';
 import { connectionLink, integrationLink, sourceWords } from '../views/deliveries.ts';
@@ -127,9 +127,11 @@ export function registerPackageViewRoutes(app: FastifyInstance, deps: AdminDeps,
         }
         return reply.redirect(back, 302);
       }
-      const integration = disabledOrderingIntegration(deps, row);
-      if (integration) {
-        render.flash(request, 'warn', `Integracja ${integration.name}, która zleciła rozsyłkę, jest wyłączona. Należy ją włączyć albo anulować rozsyłkę.`);
+      const blocked = blockedOrderingIntegration(deps, row, at);
+      if (blocked) {
+        render.flash(request, 'warn', blocked.prefixReason !== null
+          ? `Grupa ${blocked.row.name}, która zleciła rozsyłkę, nie działa: ${blocked.prefixReason}. Należy przywrócić działanie grupy w formularzu albo anulować rozsyłkę.`
+          : `Integracja ${blocked.row.name}, która zleciła rozsyłkę, jest wyłączona. Należy ją włączyć albo anulować rozsyłkę.`);
         return reply.redirect(back, 302);
       }
       // Konto wstrzymane albo wyłączone zatrzymałoby rozsyłkę w stanie `queued`, którego nie można anulować,

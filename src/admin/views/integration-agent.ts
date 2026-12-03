@@ -21,7 +21,7 @@ const SCOPE_HINTS: Record<AgentScope, string> = {
   send_group: 'Agent przygotowuje SMS do grup SMS klucza tej integracji, na przykład SERWIS i FLOTA, także z terminem. Może też anulować zaplanowany SMS do grupy tej integracji, zanim bramka przekaże go do Multiinfo. Nie wyśle SMS-a na numer spoza list grup.',
   read_sent: 'Agent odczytuje wysłane wiadomości i rozsyłki, przebieg doręczenia oraz stan i raport rozsyłek. Widzi także wysyłki innych integracji i aplikacji tego klucza.',
   campaigns: 'Agent odczytuje listę kampanii, otwarcia i kliknięcia linków oraz listę odbiorców z otwarciem albo bez otwarcia',
-  read_inbound: 'Agent odczytuje SMS-y odebrane w usługach klucza tej integracji i rozmowę z jednym numerem. Treść trafia do agenta oznaczona jako tekst od zewnętrznego nadawcy.',
+  read_inbound: 'Agent odczytuje SMS-y odebrane w usługach klucza tej integracji i rozmowę z jednym numerem, bez SMS-ów należących do grup SMS innych kluczy. Treść trafia do agenta oznaczona jako tekst od zewnętrznego nadawcy.',
   reply: 'Agent przygotowuje odpowiedź wyłącznie do autora odebranego SMS-a. Zakres wymaga odczytu odebranych, dlatego zapis zaznacza go samodzielnie.',
 };
 

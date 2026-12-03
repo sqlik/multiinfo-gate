@@ -1,7 +1,7 @@
 import { packageStatusLabel, statusLabel } from '../admin/views/status-labels.ts';
 import { AgentError } from '../integrations/agent.ts';
 import { sourceLabel } from '../integrations/source-label.ts';
-import type { InboundRow } from '../store/inbound-messages.ts';
+import { visibleToKey, type InboundRow } from '../store/inbound-messages.ts';
 import type { MessageRow } from '../store/messages.ts';
 import type { PackageRow, RecipientRow } from '../store/packages.ts';
 import { stripPhone } from '../text/phone.ts';
@@ -35,9 +35,12 @@ const PACKAGE_STATE: ReadonlySet<PackageRow['status']> = new Set(['scheduled', '
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** Odebrany SMS widoczny dla klucza: konto i usługi klucza, bez odpowiedzi na SMS-y powiadomień bramki. */
+/**
+ * Odebrany SMS widoczny dla klucza: konto i usługi klucza, bez odpowiedzi na SMS-y powiadomień bramki i bez SMS-ów
+ * z prefiksem grupy innego klucza.
+ */
 const visible = (ctx: ConnectionContext, r: InboundRow): boolean =>
-  r.system === 0 && r.accountId === ctx.account.id && ctx.auth.allowedServiceIds.includes(r.serviceId);
+  r.system === 0 && r.accountId === ctx.account.id && ctx.auth.allowedServiceIds.includes(r.serviceId) && visibleToKey(r, ctx.key.id);
 
 function inItem(r: InboundRow): ConversationItem {
   return {
@@ -75,7 +78,7 @@ function givenPhone(deps: ReadDeps, ctx: ConnectionContext, raw: string): string
   } catch (e) {
     const sender = stripPhone(raw);
     const known = /^\d{3,15}$/.test(sender)
-      && deps.inbound.list({ accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds, sender, limit: 1, offset: 0 }).length > 0;
+      && deps.inbound.list({ accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds, viewerKeyId: ctx.key.id, sender, limit: 1, offset: 0 }).length > 0;
     if (e instanceof AgentError && known) return sender;
     throw e;
   }
@@ -107,7 +110,7 @@ export function conversation(deps: ReadDeps, ctx: ConnectionContext, q: { phone?
   const dest = phoneOf(deps, ctx, q);
   const all = ctx.scopes.has('read_sent');
   const key = ctx.key.id;
-  const inboundBase = { accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds, sender: dest };
+  const inboundBase = { accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds, viewerKeyId: key, sender: dest };
 
   /** Chwila najnowszej pozycji rozmowy przed `t`, z wysłanych tylko tych, które połączenie widzi; null, gdy brak. */
   const newestBefore = (t: string): string | null => {

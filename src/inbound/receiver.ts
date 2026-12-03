@@ -15,7 +15,8 @@ import { normalizeSender } from '../text/phone.ts';
 import { warsawCompactToIso } from '../time/warsaw.ts';
 import type { ClientPool } from '../worker/clients.ts';
 import { pauseForCertificate } from '../worker/certificate.ts';
-import { emitIntegrations, type IntegrationEmitDeps } from '../worker/integrations.ts';
+import { emitIntegrations, notePrefixProblems, noteShadowedGroups, type IntegrationEmitDeps } from '../worker/integrations.ts';
+import { claimInbound, prefixHits, shadowedGroups } from '../integrations/group/owner.ts';
 import { emitWebhook } from '../worker/webhook.ts';
 
 export interface ReceiverDeps {
@@ -322,11 +323,18 @@ export class Receiver {
     const keepContent = account.storeContent === 1;
 
     return this.deps.inbound.transaction(() => {
+      // SMS z prefiksem grupy należy do klucza grupy (1.15). Właściciel powstaje z treści przed zapisem, bo konto
+      // bez przechowywania treści jej nie zapisuje. Odpowiedź na powiadomienie bramki nie ma właściciela, a proces
+      // bez repozytorium integracji nie ustala go wcale.
+      const groups = !system && this.deps.integrations ? this.deps.integrations.groupsListening(target.accountId, target.serviceId, now) : [];
+      const ownerEvent = { kind: sms.kind, text: sms.content, from: sender };
+      const claim = claimInbound(groups, ownerEvent);
       const inserted = this.deps.inbound.insertIfNew({
         id, accountId: target.accountId, serviceId: target.serviceId, miId: sms.miId, sender, dest: sms.dest,
         kind: sms.kind, body: keepContent ? sms.content : null, bodyHash: sha256Hex(sms.content),
         protocolId: sms.protocolId, codingScheme: sms.codingScheme, connectorId: sms.connectorId || null,
         relatedMessageId: related?.id ?? null, receivedAt, createdAt: now.toISOString(), system: system ? 1 : 0,
+        ownerKeyId: claim?.keyId ?? null, groupId: claim?.groupId ?? null,
       });
       if (!inserted) {
         log.info('odbior.duplikat', { ...target, miId: sms.miId });
@@ -344,18 +352,30 @@ export class Receiver {
         ...(sms.kind === 'text' ? { text: sms.content } : { hex: sms.content }),
         receivedAt, relatedMessageId: related?.id ?? null,
       };
+      // SMS z właścicielem otrzymuje wyłącznie klucz-właściciel; pozostałe klucze nie widzą go w ogóle.
+      const forKey = (keyId: number): boolean => claim === null || keyId === claim.keyId;
       for (const key of this.deps.apiKeys.inboundSubscribers(target.accountId, target.serviceId, now)) {
-        emitWebhook(this.deps, key.id, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent });
+        if (forKey(key.id)) emitWebhook(this.deps, key.id, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent });
       }
       // Klucz może być i subskrybentem, i mieć integracje - obie dostawy są niezależne, to zamierzone.
       if (this.deps.integrations && this.deps.integrationEmit) {
+        // Druga grupa z tym samym prefiksem (zmiana bazy z pominięciem panelu) nie rozsyła SMS-a grupy-właściciela.
+        const shadowed = claim === null ? [] : shadowedGroups(groups, ownerEvent, claim.groupId);
+        const skipGroupIds = new Set(shadowed.map((g) => g.id));
         for (const keyId of this.deps.integrations.inboundListenerKeyIds(target.accountId, target.serviceId, now)) {
-          emitIntegrations(this.deps.integrationEmit, keyId, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent });
+          if (forKey(keyId)) emitIntegrations(this.deps.integrationEmit, keyId, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent, skipGroupIds });
         }
+        // Jedyny wyjątek od rozdziału: grupa z problemem prefiksu dowolnego klucza zapisuje wpis o SMS-ie,
+        // który trafiłby do niej przed 1.15, także gdy SMS należy do innego klucza.
+        notePrefixProblems(this.deps.integrationEmit, prefixHits(groups, ownerEvent), payload, now);
+        const owner = claim === null ? undefined : groups.find((g) => g.id === claim.groupId);
+        if (owner) noteShadowedGroups(this.deps.integrationEmit, shadowed, owner, payload, now);
       }
       this.deps.services.markReceived(target, now);
       // Numer nadawcy to identyfikator, nie treść - treść do dziennika nie trafia.
-      log.info('odbior.wiadomosc', { ...target, id, miId: sms.miId, from: sender, kind: sms.kind, related: related?.id ?? null });
+      log.info('odbior.wiadomosc', {
+        ...target, id, miId: sms.miId, from: sender, kind: sms.kind, related: related?.id ?? null, owner: claim?.keyId ?? null,
+      });
       return { id, duplicate: false };
     });
   }

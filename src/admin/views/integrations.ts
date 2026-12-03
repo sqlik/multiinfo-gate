@@ -14,6 +14,7 @@ import { gatewayAddressPanel, gatewayAddressWarning, scopesWords } from './agent
 import { connectionsSection, type ConnectionListItem } from './agent-connections.ts';
 import { esc } from './layout.ts';
 import { apiAddressPanel, fullUrl } from './settings.ts';
+import { PREFIX_RELEASED_REASON } from '../../integrations/group/prefix.ts';
 
 export interface IntegrationView {
   row: IntegrationRow;
@@ -26,6 +27,8 @@ export interface IntegrationView {
   mailbox: MailInState | null;
   /** Aktywne połączenia integracji agenta; null dla pozostałych rodzajów. */
   activeConnections: number | null;
+  /** Grupa SMS z problemem prefiksu (1.15): przyczyna; brak albo null, gdy grupa działa albo to inny rodzaj. */
+  prefixProblem?: string | null;
   /** Chwila rysowania: do słów „2 min temu”. */
   now: Date;
 }
@@ -84,7 +87,14 @@ function mailboxStateCell(v: IntegrationView): string {
   return '<span class="st"><span class="dot dot-wait"></span>czeka na pierwsze sprawdzenie</span>';
 }
 
+/**
+ * Przyczyna problemu prefiksu pod stanem na liście. Stan „błąd konfiguracji” ma też grupa wyłączona, dlatego dopisek
+ * odróżnia ją od włączonej grupy, która po aktualizacji przestała działać i wymaga pilnej poprawy.
+ */
+const prefixProblemNote = (v: IntegrationView): string => `${v.prefixProblem}${v.row.enabled === 0 ? ', grupa wyłączona' : ''}`;
+
 function stateCell(v: IntegrationView): string {
+  if (v.prefixProblem) return BROKEN_STATE;
   if (v.row.kind === 'mail_in') return mailboxStateCell(v);
   if (v.row.enabled === 0) return '<span class="st"><span class="dot dot-dim"></span>wyłączona</span>';
   if (v.counts.errors > 0) return '<span class="st"><span class="dot dot-fail"></span>błąd</span>';
@@ -142,6 +152,23 @@ const lastEventCell = (e: IntegrationEventRow | null): string => e === null ? '<
   : `<span class="m dim">${esc(warsawStamp(e.at))}</span> ${resultBadge(e.result)}`;
 
 const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
+
+/**
+ * Ostrzeżenie na stronie grupy z problemem prefiksu (1.15), z przyczyną. Formularz zostawia wyłączoną grupę wyłączoną,
+ * dlatego ostrzeżenie wyłączonej grupy nie obiecuje działania po samym zapisie. Przy prefiksie zwolnionym wystarczy
+ * zapis formularza z dotychczasowym prefiksem.
+ */
+export function prefixWarning(reason: string, enabled: boolean): string {
+  if (reason === PREFIX_RELEASED_REASON) {
+    return `Bramka nie uruchamia tej grupy do chwili jej ponownego zapisu. Przyczyną jest „${reason}”. `
+      + 'Ten prefiks zachowała wcześniej inna grupa, która została usunięta albo zmieniła prefiks. '
+      + (enabled ? 'Grupa zacznie działać po zapisie w formularzu grupy' : 'Po zapisie w formularzu grupę można włączyć')
+      + ', a dotychczasowy prefiks może pozostać bez zmian.';
+  }
+  return `Bramka nie uruchamia tej grupy do chwili poprawienia prefiksu. Przyczyną jest „${reason}”. `
+    + 'Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. '
+    + (enabled ? 'Grupa zacznie działać po zapisie poprawnego prefiksu w formularzu grupy.' : 'Po zapisie poprawnego prefiksu w formularzu grupę można włączyć.');
+}
 
 function brokenRow(v: BrokenView): string {
   const b = v.broken;
@@ -203,7 +230,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
       </td>
       <td><span class="tag">${esc(kindLabel(v.row.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
-      <td>${stateCell(v)}</td>
+      <td>${stateCell(v)}${v.prefixProblem ? `<div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(prefixProblemNote(v))}</div>` : ''}</td>
       <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m">${esc(v.counts.sent)} / <span class="${v.counts.errors > 0 ? 'fail' : 'dim'}">${esc(v.counts.errors)}</span></td>
       <td class="row-actions"><a href="/integracje/${esc(v.row.id)}">Otwórz</a> <a href="/integracje/${esc(v.row.id)}/edytuj">Edytuj</a></td>
@@ -999,7 +1026,7 @@ function configRows(row: IntegrationRow, apiUrl: string | null, simple: Integrat
         ? `nadawca z systemu: ${countForms(cfg.origs.length, 'nadpis', 'nadpisy', 'nadpisów')}, ${count(cfg.recipients.length, 'odbiorca', 'odbiorców')}`
         : `grupa zamknięta: ${count(cfg.members.length, 'członek', 'członków')}`;
     rows.push(kvRow('Tryb', esc(mode)));
-    rows.push(kvRow('Prefiks', cfg.prefix === '' ? '<span class="dim">bez prefiksu: każdy SMS od uprawnionego numeru</span>' : `<span class="m">${esc(cfg.prefix)}</span>`));
+    rows.push(kvRow('Prefiks', cfg.prefix === '' ? '<span class="dim">brak, grupa nie działa do chwili ustawienia prefiksu</span>' : `<span class="m">${esc(cfg.prefix)}</span>`));
     if (cfg.mode === 'lists') {
       rows.push(kvRow('Nadawcy', memberWords(cfg.senders), true));
       rows.push(kvRow('Odbiorcy', memberWords(cfg.recipients), true));
@@ -1165,6 +1192,7 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     </div>
   </div>
   <div class="scroll">
+    ${d.view.prefixProblem ? `<div class="warn">${esc(prefixWarning(d.view.prefixProblem, row.enabled === 1))} <a href="${esc(problemUrl('grupa-prefiks'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>` : ''}
     ${row.kind === 'agent' ? gatewayAddressWarning(d.apiUrl, 'na dole strony') : ''}
     ${mailbox}
     <div class="panel">

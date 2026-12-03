@@ -176,6 +176,12 @@ const graphemes = new Intl.Segmenter('pl', { granularity: 'grapheme' });
 export const prefixLength = (prefix: string): number => [...graphemes.segment(prefix)].length;
 /** Znak niewidoczny albo sterujący (kategoria Unicode C), na przykład spacja zerowej szerokości: w prefiksie administrator by go nie zobaczył. */
 export const hasInvisible = (text: string): boolean => /\p{C}/u.test(text);
+/**
+ * Znak prefiksu, którego administrator nie zobaczy, a telefon nie wpisze: kategoria C oraz znaki domyślnie ignorowane,
+ * na przykład wypełniacz Hangul albo selektor wariantu. Sprawdzają to formularz i reguła prefiksu z 1.15 (`prefixProblem`),
+ * a schemat odczytu zostaje przy `hasInvisible`, żeby grupa sprzed 1.15 z takim znakiem dała się poprawić w formularzu.
+ */
+export const hasHiddenPrefixChar = (text: string): boolean => /[\p{C}\p{Default_Ignorable_Code_Point}]/u.test(text);
 
 /** Numer znormalizowany jak odbiorcy webhooków: same cyfry z kodem kraju. */
 const groupPhone = z.string().regex(/^\d{11,15}$/, 'numer nieznormalizowany');
@@ -201,7 +207,10 @@ export const smsGroupConfigSchema = z.object({
   members: z.array(groupMemberSchema).max(GROUP_LIMITS.members),
   /** Nadpisy uprawnione w trybie `system`; grupy zapisane przed 1.14 nie mają tego pola i wczytują się z pustą listą. */
   origs: z.array(groupOrig).max(GROUP_LIMITS.origs).default([]),
-  /** Słowo na początku SMS-a wybierające grupę; puste = każdy SMS od uprawnionego numeru (poza trybem `system`). */
+  /**
+   * Słowo na początku SMS-a wybierające grupę. Od 1.15 obowiązkowe: schemat odczytu nadal przyjmuje pusty prefiks
+   * i dwukropek z grup sprzed aktualizacji, a taka grupa nie działa (`prefixProblem`).
+   */
   prefix: z.string().max(GROUP_LIMITS.prefix).regex(/^\S*$/, 'prefiks bez białych znaków'),
   text: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('body') }),
@@ -213,10 +222,11 @@ export const smsGroupConfigSchema = z.object({
   maxParts: z.number().int().min(1).max(9),
   overflow: z.enum(['truncate', 'reject']),
 }).superRefine((c, ctx) => {
-  // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się bez prefiksu ani z potwierdzeniem na nadpis.
+  // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się z krótkim prefiksem ani z potwierdzeniem na nadpis.
   if (c.mode !== 'system') return;
   if (hasInvisible(c.prefix)) ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'prefiks trybu system ze znakiem niewidocznym albo sterującym' });
-  if (prefixLength(c.prefix) < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
+  // Pusty prefiks ma kopia grupy: przechodzi odczyt, żeby dało się ją poprawić w formularzu, a nie działa ('missing').
+  if (c.prefix !== '' && prefixLength(c.prefix) < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
   if (c.confirm.enabled) ctx.addIssue({ code: 'custom', path: ['confirm', 'enabled'], message: 'potwierdzenie niedostępne w trybie system' });
 });
 export type SmsGroupConfig = z.infer<typeof smsGroupConfigSchema>;

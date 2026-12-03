@@ -1,4 +1,4 @@
-import { GROUP_LIMITS, hasInvisible, parseConfig, prefixLength, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
+import { GROUP_LIMITS, hasHiddenPrefixChar, parseConfig, prefixLength, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
 import { memberLines, origLines, parseMemberLines, parseOrigLines } from '../integrations/group/members.ts';
 import type { ReceivedEvent } from '../integrations/pipeline.ts';
 import type { TemplateEngine } from '../integrations/templates.ts';
@@ -50,7 +50,8 @@ export function groupFormValues(body: Body): GroupFormValues {
     mode: s('mode') === 'closed' ? 'closed' : s('mode') === 'system' ? 'system' : 'lists',
     senders: first(body.senders), recipients: first(body.recipients), members: first(body.members),
     origs: first(body.origs), originAck: on(body.originAck),
-    prefix: s('prefix'),
+    // Postać NFC jak w SMS-ie z telefonu: prefiks wklejony w postaci NFD wygląda tak samo, ale inaczej by się porównywał.
+    prefix: s('prefix').normalize('NFC'),
     textMode: textMode === 'liquid' ? 'liquid' : textMode === 'sender_body' ? 'sender_body' : 'body',
     textTemplate: first(body.textTemplate),
     confirmEnabled: on(body.confirmEnabled),
@@ -126,11 +127,13 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
     members = parsedMembers.members;
   }
 
+  if (v.prefix === '') return fail('Podaj prefiks grupy.');
+  if (v.prefix.includes(':')) return fail('Prefiks nie może zawierać dwukropka.');
   if (/\s/.test(v.prefix) || v.prefix.length > GROUP_LIMITS.prefix) return fail(`Prefiks: jedno słowo bez spacji, do ${GROUP_LIMITS.prefix} znaków.`);
-  if (hasInvisible(v.prefix)) return fail('Prefiks nie może zawierać znaków niewidocznych ani sterujących.');
+  if (hasHiddenPrefixChar(v.prefix)) return fail('Prefiks nie może zawierać znaków niewidocznych ani sterujących.');
   if (v.mode === 'system') {
     if (prefixLength(v.prefix) < GROUP_LIMITS.systemPrefixMin) {
-      return fail(`W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);
+      return fail(`W trybie „Nadawca z systemu” prefiks liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);
     }
     if (!v.originAck) return fail('Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.');
   }

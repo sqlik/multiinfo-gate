@@ -420,7 +420,8 @@ Integracja z SMS-a wybiera zdarzenia, na które reaguje: `message.received` (ode
 statusy wysyłki `message.sent`, `message.delivered` i `message.failed` oraz od wersji 1.11
 `link.opened`, w formularzu „link otwarty”. Zdarzenie `link.opened` informuje o pierwszym wejściu
 odbiorcy w krótki link skracacza z artykułu [Skracacz linków i kampanie](skracacz.md). Integracja
-reaguje tylko na zdarzenia z usług, do których klucz ma dostęp. Zdarzenie „link otwarty” wybiera
+reaguje tylko na zdarzenia z usług, do których klucz ma dostęp. Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem
+grupy SMS otrzymują wyłącznie integracje klucza grupy, zgodnie z rozdziałem 5a.4. Zdarzenie „link otwarty” wybiera
 się w trybie zaawansowanym formularza albo w integracji „Własne”. Na przykład biuro handlowe
 otrzymuje wtedy w Slacku wiadomość, gdy klient otworzy link do oferty. Włączona integracja nasłuchująca
 `message.received` sama uruchamia odbiór z usług klucza. Nie trzeba zaznaczać odbioru przy
@@ -1041,6 +1042,11 @@ usługę SMS, na przykład Twilio. Taka wiadomość nie przychodzi z numeru tele
 czyli nazwy nadawcy wyświetlanej w miejscu numeru. Obsługuje ją trzeci tryb grupy „Nadawca
 z systemu”, opisany w rozdziale 5a.1.
 
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy należy do klucza API, w ramach
+którego utworzono grupę. Otrzymują go wyłącznie webhook, integracje, API odbioru i agenci AI tego klucza. Dlatego prefiks
+jest obowiązkowy w każdym trybie i musi być unikalny w bramce. Zasady prefiksu przedstawia
+rozdział 5a.3, a przynależność SMS-a do klucza rozdział 5a.4.
+
 Film „SMS do grupy” przedstawia dodanie grupy w trybie osobnych list oraz rozsyłkę SMS-a wysłanego z
 telefonu dyspozytora. Obejmuje także potwierdzenie do nadawcy i dziennik grupy.
 
@@ -1050,7 +1056,7 @@ telefonu dyspozytora. Obejmuje także potwierdzenie do nadawcy i dziennik grupy.
 
 Grupa działa w jednym z trzech trybów. Tryby różnią się tym, kto może pisać do grupy i skąd
 pochodzą listy numerów. Reszta, czyli prefiks, treść, potwierdzenie i dziennik, działa tak samo,
-z wyjątkami trybu „Nadawca z systemu” opisanymi w rozdziałach 5a.3 i 5a.5.
+z wyjątkami trybu „Nadawca z systemu” opisanymi w rozdziałach 5a.3 i 5a.6.
 
 | Tryb | W panelu | Kto pisze | Kto odbiera |
 |---|---|---|---|
@@ -1067,9 +1073,9 @@ Tryb „Nadawca z systemu” jest przeznaczony dla aplikacji, która nie wysyła
 lecz przez zewnętrzną usługę SMS z nadpisem. Na przykład system monitoringu serwerowni wysyła
 alarm przez Twilio z nadpisem firmy, a bramka rozsyła go do dyżuru IT. W tym trybie do grupy
 piszą wyłącznie nadpisy z listy uprawnionych, dlatego SMS z numeru telefonu zostaje pominięty.
-Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy.
-Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie można odpowiedzieć. Ryzyko
-związane z nadpisem opisuje rozdział 5a.7.
+Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks liczy w tym trybie co najmniej 5 znaków
+i działa jak hasło do grupy. Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie
+można odpowiedzieć. Ryzyko związane z nadpisem opisuje rozdział 5a.8.
 
 ### 5a.2. Dodanie grupy krok po kroku
 
@@ -1095,19 +1101,19 @@ ustawienia. Formularz w trybie prostym ma pięć sekcji.
    do 10 nadpisów, jeden w wierszu. Bramka porównuje nadpis bez względu na wielkość liter i polskie
    znaki. Pomija przy tym spacje, kropki, myślniki, nawiasy i plusy na początku, ponieważ bez tych
    znaków zapisuje nadawcę odebranego SMS-a.
-3. **Prefiks.** Słowo na początku SMS-a, które wybiera tę grupę. Puste pole oznacza każdy SMS
-   od uprawnionego numeru. W trybie „Nadawca z systemu” prefiks jest obowiązkowy.
+3. **Prefiks.** Pierwsze słowo SMS-a, które wskazuje tę grupę. Pole jest obowiązkowe, a prefiks
+   musi być unikalny w bramce. W trybie „Nadawca z systemu” prefiks liczy co najmniej 5 znaków.
    Szczegóły w rozdziale 5a.3.
 4. **Treść.** Dwa warianty z przykładem obok każdego: „Sama treść” albo „Nadawca i treść”.
    Pod nimi limit części z wyborem, co zrobić z dłuższą wiadomością: skrócić albo nie wysyłać.
-   Szczegóły w rozdziale 5a.4.
+   Szczegóły w rozdziale 5a.5.
 5. **Potwierdzenie.** Pole wyboru „Odsyłaj nadawcy potwierdzenie z liczbą odbiorców”. Domyślnie
    wyłączone. W trybie „Nadawca z systemu” formularz nie wyświetla tego pola.
-   Szczegóły w rozdziale 5a.5.
+   Szczegóły w rozdziale 5a.6.
 
 ![Formularz SMS do grupy w trybie prostym: tryb grupy, numery uprawnione do pisania z nazwami, numery odbiorców, prefiks, treść z limitem części i potwierdzenie](obrazki/grupa-formularz.png)
 
-![Formularz SMS do grupy w trybie „Nadawca z systemu”: ostrzeżenie o nadpisie, pole potwierdzenia ostrzeżenia, nadpisy uprawnione do pisania, numery odbiorców i podpowiedź obowiązkowego prefiksu](obrazki/grupa-system-formularz.png)
+![Formularz SMS do grupy w trybie „Nadawca z systemu”: ostrzeżenie o nadpisie, pole potwierdzenia ostrzeżenia, nadpisy uprawnione do pisania, numery odbiorców i podpowiedzi prefiksu](obrazki/grupa-system-formularz.png)
 
 Przycisk **Sprawdź** niczego nie wysyła ani nie zapisuje. Pokazuje, czy nadawca próbki jest na
 liście, czy prefiks pasuje, jaką treść dostaną odbiorcy, listę odbiorców po normalizacji,
@@ -1122,15 +1128,25 @@ Tryb zaawansowany dodaje warunek z rozdziału 3.6, szablon Liquid jako trzeci wa
 ochronę przed burzą, rozmiar dziennika i przechowywanie ładunków. Grupa zapisana z warunkiem
 albo szablonem Liquid otwiera się do edycji od razu w trybie zaawansowanym.
 
-Druga grupa na tym samym numerze, na przykład biuro obok ekipy serwisowej, to druga integracja na tym
-samym kluczu i tej samej usłudze, z innym prefiksem. Jedna grupa ma jeden prefiks.
+Drugą grupę na tym samym numerze, na przykład biuro obok ekipy serwisowej, tworzy się jako drugą
+integrację na tym samym kluczu i tej samej usłudze, z innym prefiksem. Każda grupa używa jednego prefiksu.
 
 ### 5a.3. Prefiks
 
-Prefiks to jedno słowo bez spacji, do 20 znaków. Bramka porównuje je z początkiem treści SMS-a.
-Wielkość liter nie ma znaczenia. Polskie znaki są sprowadzane do łacińskich, więc „Łódź”
-i „lodz” to ten sam prefiks. Po słowie może stać spacja, dwukropek albo oba. Każdy z poniższych
-zapisów daje SMS o treści `awaria pompy`:
+Prefiks jest pierwszym słowem SMS-a i wskazuje grupę. Od wersji 1.15 obowiązują go trzy zasady:
+
+- prefiks jest obowiązkowy w każdym trybie grupy
+- po prefiksie następuje w SMS-ie spacja albo dwukropek, dlatego prefiks nie zawiera spacji ani dwukropka
+- prefiks jest unikalny w bramce, także względem grup wyłączonych oraz grup innych kluczy i kont
+
+Prefiks liczy od 1 do 20 znaków i może zawierać znaki inne niż litery i cyfry, na przykład
+`#serwis` albo `hala-B`. Prefiks nie może zawierać znaków niewidocznych. Taki znak zawierają
+niektóre emoji, na przykład ⚠️, dlatego formularz odrzuca prefiks z takim emoji. Bramka porównuje prefiks z początkiem treści SMS-a bez względu na
+wielkość liter i sprowadza polskie znaki do łacińskich. Dlatego „Serwis” i „serwis” są tym samym
+prefiksem, podobnie jak „Łódź” i „lodz”. Gdy inna grupa używa już tego prefiksu, formularz
+odrzuca zapis i podaje nazwę tej grupy.
+
+Po każdym z poniższych zapisów odbiorcy otrzymują SMS o treści `awaria pompy`:
 
 ```
 serwis awaria pompy
@@ -1141,16 +1157,15 @@ Serwis:awaria pompy
 ```
 
 Bezpośrednio po prefiksie musi stać koniec tekstu, spacja albo dwukropek. SMS „serwisant awaria”
-nie uruchamia grupy „serwis”. Treść do rozesłania to reszta po prefiksie, bez dwukropka
+nie uruchamia grupy „serwis”. Treścią do rozesłania jest reszta po prefiksie, bez dwukropka
 i spacji z początku, z zachowaniem wielkości liter i znaków.
 
 SMS bez prefiksu albo z nieznanym prefiksem jest pomijany. Bramka nie odpowiada na niego
 i niczego nie wysyła. Tak samo pomijany jest SMS składający się z samego prefiksu, na przykład
-„serwis” albo „Serwis:”. Poza trybem „Nadawca z systemu” puste pole prefiksu wyłącza ten krok,
-a każdy SMS od uprawnionego numeru trafia do grupy w całości.
+„serwis” albo „Serwis:”.
 
-W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków. Nadpis nie
-potwierdza tożsamości nadawcy, dlatego prefiks działa jak hasło do grupy. Zalecane jest słowo
+W trybie „Nadawca z systemu” prefiks liczy co najmniej 5 znaków. Nadpis nie potwierdza
+tożsamości nadawcy, dlatego prefiks działa jak hasło do grupy. Zalecane jest słowo
 z liter i cyfr, którego firma nie używa nigdzie indziej. Prefiks należy ustawić na początku treści
 w aplikacji wysyłającej. Bramka zdejmuje prefiks także w tym trybie.
 
@@ -1160,7 +1175,55 @@ spację i treść `Alert: awaria zasilania`. Bramka zdejmuje wyłącznie prefiks
 otrzymują `Alert: awaria zasilania`. Szablon treści, który powtarza prefiks, ujawnia go wszystkim
 odbiorcom grupy.
 
-### 5a.4. Treść
+Grupa zapisana przed wersją 1.15, której prefiks nie spełnia tych zasad, nie działa do chwili
+poprawienia prefiksu w formularzu. Dotyczy to na przykład grupy bez prefiksu, z dwukropkiem
+w prefiksie albo z prefiksem innej grupy. Lista integracji pokazuje taką grupę w stanie „błąd
+konfiguracji” razem z przyczyną. Gdy przed aktualizacją kilka grup używało tego samego prefiksu,
+prefiks zachowuje grupa zdolna do działania, czyli włączona, której klucz API nie został odwołany
+i nie wygasł. Wśród grup w tym samym stanie prefiks zachowuje grupa utworzona wcześniej. Opis
+postępowania znajdziesz w artykule [Rozwiązywanie problemów](problemy.md#grupa-prefiks).
+
+### 5a.4. Przynależność SMS-a do klucza grupy
+
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy należy do klucza API, w ramach którego
+utworzono grupę.
+W obrębie tego klucza SMS trafia tam, gdzie dotychczas: do webhooka `message.received`, do
+integracji z SMS-a, do grup, do API odbioru i do agentów AI. Pozostałe klucze z dostępem do tej
+samej usługi nie otrzymują tego SMS-a i nie widzą go w API ani w rozmowie z agentem. Panel bramki
+pokazuje wszystkie odebrane SMS-y.
+
+Na przykład system monitoringu serwerowni wysyła alarm z prefiksem grupy „Alarmy serwerowni”,
+utworzonej na kluczu „Monitoring”. Na tym samym numerze usługi klucz „CRM” odbiera odpowiedzi
+klientów i zakłada z nich zgłoszenia. Alarm trafia do dyżuru IT i do aplikacji klucza
+„Monitoring”, ale nie trafia do systemu CRM. Odpowiedź klienta bez prefiksu otrzymują nadal
+oba klucze.
+
+SMS należy do klucza grupy, gdy są spełnione jednocześnie cztery warunki:
+
+- grupa jest włączona, nasłuchuje usługi, w której odebrano SMS, a jej prefiks spełnia zasady z rozdziału 5a.3
+- klucz API grupy jest czynny, czyli nie został odwołany i nie wygasł
+- SMS tekstowy zaczyna się od prefiksu grupy, także gdy poza prefiksem nie zawiera treści
+- nadawca jest uprawniony do pisania w grupie jako numer z listy, członek grupy zamkniętej albo nadpis z listy
+
+O przynależności decydują wyłącznie nadawca i prefiks. SMS należy do klucza grupy także wtedy,
+gdy grupa go nie roześle, na przykład z powodu ochrony przed burzą, niespełnionego warunku albo
+wiadomości zaległej.
+
+Pozostałe SMS-y nie należą do żadnego klucza, dlatego otrzymują je wszystkie klucze usługi, tak
+jak przed wersją 1.15. Dotyczy to w szczególności:
+
+- SMS-a z prefiksem od nadawcy spoza listy uprawnionych
+- SMS-a z prefiksem grupy wyłączonej, grupy przy nieczynnym kluczu albo grupy w stanie „błąd konfiguracji”
+- odpowiedzi odbiorców grupy na rozesłany SMS
+- SMS-ów odebranych przed aktualizacją
+
+Bramka zapisuje przynależność przy odbiorze SMS-a. Późniejsza zmiana prefiksu ani usunięcie grupy
+jej nie zmieniają, dlatego wcześniejsze SMS-y grupy pozostają niewidoczne dla innych kluczy.
+
+Aplikację, która odczytuje SMS-y grupy, należy podłączyć do klucza grupy. Szczegóły odebranej
+wiadomości w panelu zawierają wiersz „Należy do klucza” z nazwą klucza i grupy.
+
+### 5a.5. Treść
 
 | Wariant | Co dostają odbiorcy | Przykład |
 |---|---|---|
@@ -1180,7 +1243,7 @@ wiadomość. Przy ustawieniu „nie wysyłaj” SMS ponad
 limit daje wpis „błąd” w dzienniku, a nadawca z włączonym potwierdzeniem otrzymuje informację
 o długości.
 
-### 5a.5. Potwierdzenie do nadawcy
+### 5a.6. Potwierdzenie do nadawcy
 
 Po włączeniu pola „Odsyłaj nadawcy potwierdzenie z liczbą odbiorców” bramka odpowiada nadawcy
 jednym SMS-em w wątku jego wiadomości. Potwierdzenie jest zwykłą wiadomością konta: widać je na
@@ -1201,13 +1264,19 @@ SMS-a bez prefiksu, z pustą treścią albo odrzuconego warunkiem, ani po przekr
 Nadawca spoza listy nie dowiaduje się, że numer coś obsługuje. Awaria wysyłki potwierdzenia nie
 cofa rozesłania. W dzienniku zostaje wpis „błąd” z powodem.
 
-### 5a.6. Lista, szczegóły i dziennik
+### 5a.7. Lista, szczegóły i dziennik
 
 Na liście integracji grupa ma kierunek „do grupy”. Przycisk **Do grupy** nad listą ogranicza ją
 do grup. Szczegóły opisują konfigurację słowami: tryb z liczbą nadawców i odbiorców albo
 członków, prefiks, listy numerów z nazwami, wariant treści i stan potwierdzenia.
 W trybie „Nadawca z systemu” szczegóły zawierają liczbę nadpisów, listę nadpisów i ostrzeżenie,
 że dostęp do grupy chroni prefiks.
+
+Grupa, której prefiks nie spełnia zasad z rozdziału 5a.3, jest na liście integracji oznaczona
+stanem „błąd konfiguracji” z przyczyną, na przykład „grupa bez prefiksu”. Strona grupy wyświetla
+tę przyczynę w ostrzeżeniu z odnośnikiem do dokumentacji. Taka grupa nie rozsyła SMS-ów, a przycisk
+**Włącz** jej nie włącza. Przycisk **Utwórz kopię** kopiuje grupę bez prefiksu, ponieważ prefiks
+jest unikalny. Kopię można włączyć po zapisie nowego prefiksu w formularzu.
 
 ![Szczegóły grupy: konfiguracja słowami i dziennik z wpisami „wysłano”, „pominięto” z powodami](obrazki/grupa-szczegol.png)
 
@@ -1218,7 +1287,7 @@ Powody właściwe dla grupy:
 |---|---|
 | pominięto | brak treści tekstowej, nadawca spoza listy, bez prefiksu, pusta treść, wiadomość zaległa, warunek niespełniony, brak odbiorców |
 | limit | nadmiar ponad limit burzy, na przykład `ponad 10 w 10 min` |
-| błąd | treść ponad limit części przy „nie wysyłaj”, błąd szablonu, klucz albo konto niedostępne, nieudane potwierdzenie |
+| błąd | treść ponad limit części przy „nie wysyłaj”, błąd szablonu, klucz albo konto niedostępne, nieudane potwierdzenie, prefiks niezgodny z zasadami, na przykład `grupa bez prefiksu` albo `prefiks używany przez grupę Dyżur IT` |
 | wysłano | liczba odbiorców, na przykład `6 odbiorców`, z odnośnikiem do pierwszej wiadomości |
 
 „Brak treści tekstowej” dotyczy SMS-a binarnego. „Wiadomość zaległa” oznacza SMS-a, którego
@@ -1229,11 +1298,17 @@ zamkniętej, gdy jedyny członek pisze do siebie. Przy włączonym przechowywani
 zawiera zdarzenie odebranej wiadomości, a odnośnik **Użyj jako próbki** wpisuje numer nadawcy
 i treść w pola próbki.
 
-Szczegóły odebranej wiadomości mają wiersz „Grupy SMS” z nazwą każdej grupy, która ją
-przetworzyła, wynikiem i powodem. Szczegóły wiadomości wysłanej do odbiorcy mają wiersz
-„Integracja” z nazwą grupy.
+Wpis „błąd” z przyczyną dotyczącą prefiksu powstaje w dzienniku włączonej grupy po każdym starcie
+bramki, w tym po aktualizacji. Taki wpis powstaje także wtedy, gdy uprawniony nadawca wyśle SMS,
+który przed wersją 1.15 trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
+administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla grupy.
 
-### 5a.7. Koszt i bezpieczeństwo
+Szczegóły odebranej wiadomości zawierają wiersz „Grupy SMS” z nazwą każdej grupy, która ją
+przetworzyła, wynikiem i powodem. Gdy SMS należy do klucza grupy, szczegóły zawierają też wiersz
+„Należy do klucza” z nazwą klucza i odnośnikiem do grupy. Szczegóły wiadomości wysłanej do
+odbiorcy pokazują w wierszu „Integracja” nazwę grupy.
+
+### 5a.8. Koszt i bezpieczeństwo
 
 - Numer na liście uprawnionych wysyła na koszt konta do wszystkich odbiorców. Lista ma być
   krótka. Numer zgubionego telefonu należy z niej usunąć od razu
@@ -1246,12 +1321,18 @@ przetworzyła, wynikiem i powodem. Szczegóły wiadomości wysłanej do odbiorcy
 - Nadpisy testowe i ogólne, na przykład `infoSMS` z konta testowego Twilio, są używane także
   przez innych nadawców. Na liście uprawnionych należy wpisać wyłącznie nadpis ustawiony dla
   firmy w aplikacji wysyłającej
-- Prefiks jest widoczny dla osób i aplikacji uprawnionych w bramce: w treści odebranej
-  wiadomości w panelu, w API odbioru, w narzędziach agenta AI, w webhookach `message.received`,
-  w ładunkach dziennika i w szczegółach grupy. Prefiksu nie należy przekazywać osobom, które nie
-  zarządzają bramką ani aplikacją wysyłającą. Prefiks trafia także do odbiorców grupy, gdy
-  szablon treści go powtarza. Po ujawnieniu prefiksu należy go zmienić w grupie i w aplikacji
-  wysyłającej
+- Prefiks jest widoczny w panelu bramki: w treści odebranej wiadomości, w ładunkach dziennika
+  i w szczegółach grupy. Poza panelem SMS z prefiksem otrzymują wyłącznie webhook, integracje,
+  API odbioru i agenci AI klucza grupy, zgodnie z rozdziałem 5a.4. Pozostałe klucze usługi widzą
+  prefiks w SMS-ach, które nie należą do klucza grupy. Takie SMS-y wymienia rozdział 5a.4, na
+  przykład SMS od nadpisu spoza listy uprawnionych
+- W trybie „Nadawca z systemu” pozostałe klucze otrzymują także SMS-y z aplikacji wysyłającej,
+  gdy grupa jest wyłączona albo w stanie „błąd konfiguracji”. Dlatego na czas wyłączenia grupy
+  zalecane jest wstrzymanie wysyłki w tej aplikacji
+- Jeżeli przed aktualizacją prefiks trafiał do aplikacji innych kluczy, zalecana jest jego zmiana.
+  Prefiksu nie należy przekazywać osobom, które nie zarządzają bramką ani aplikacją wysyłającą.
+  Prefiks trafia także do odbiorców grupy, gdy szablon treści go powtarza. Po ujawnieniu prefiksu
+  należy go zmienić w grupie i w aplikacji wysyłającej
 - W trybie „Nadawca z systemu” SMS od uprawnionego nadpisu bez prefiksu grupy zostaje pominięty,
   a bramka wysyła powiadomienie z reguły „Błąd integracji”, najwyżej jedno na godzinę dla grupy.
   Powiadomienie wskazuje zwykle aplikację bez ustawionego prefiksu, ale może też oznaczać, że ktoś
@@ -2468,7 +2549,7 @@ się w reszcie puli, nie zostaje wysłane na żaden numer i trafia wyłącznie d
   i znikają po siedmiu dniach
 - Sekrety integracji, hasło SMTP i hasło skrzynki pocztowej są zaszyfrowane kluczem głównym.
   Nie trafiają do dziennika, audytu, maili, logu ani odpowiedzi HTTP. Zasady właściwe dla
-  skrzynek zebrano w rozdziale 5.10, a dla grup SMS w rozdziale 5a.7
+  skrzynek zebrano w rozdziale 5.10, a dla grup SMS w rozdziale 5a.8
 - Adresy integracji z SMS-a w sieci wewnętrznej wymagają `MIG_WEBHOOK_ALLOW_PRIVATE=1`, tak samo
   jak adresy webhooków kluczy
 - Adres `/hooks/` ma limit 120 żądań na minutę na adres źródłowy, niezależny od limitów klucza.

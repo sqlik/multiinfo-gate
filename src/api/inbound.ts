@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { InboundRow } from '../store/inbound-messages.ts';
+import { visibleToKey, type InboundRow } from '../store/inbound-messages.ts';
 import { authenticate } from './auth.ts';
 import { normalizeSender } from '../text/phone.ts';
 import { ApiError } from './errors.ts';
@@ -51,9 +51,11 @@ export function registerInboundRoutes(app: FastifyInstance, deps: ApiDeps): void
 
     // Numer w dowolnym zapisie („+48 601…”, dziewięć cyfr) - do postaci, w jakiej zapisujemy nadawcę.
     const countryCode = deps.accounts.get(auth.accountId)?.defaultCountryCode ?? '';
+    // SMS z prefiksem grupy innego klucza należy do tamtego klucza: filtr przed LIMIT, więc strony i hasMore liczą się po nim.
     const rows = deps.inbound.list({
       accountId: auth.accountId,
       serviceIds,
+      viewerKeyId: auth.apiKeyId,
       ...(request.query.from ? { sender: normalizeSender(request.query.from, countryCode) } : {}),
       ...(request.query.since ? { since: isoOrThrow('since', request.query.since) } : {}),
       ...(request.query.until ? { until: isoOrThrow('until', request.query.until) } : {}),
@@ -66,8 +68,8 @@ export function registerInboundRoutes(app: FastifyInstance, deps: ApiDeps): void
   app.get<{ Params: { id: string } }>('/v1/inbound/:id', async (request) => {
     const auth = authenticate(request.headers.authorization, deps.apiKeys);
     const row = deps.inbound.get(request.params.id);
-    // Brak i cudza wiadomość dają tę samą odpowiedź - nie potwierdzamy istnienia.
-    if (!row || row.system === 1 || row.accountId !== auth.accountId || !auth.allowedServiceIds.includes(row.serviceId)) {
+    // Brak i cudza wiadomość dają tę samą odpowiedź - nie potwierdzamy istnienia. Cudza to także SMS grupy innego klucza.
+    if (!row || row.system === 1 || row.accountId !== auth.accountId || !auth.allowedServiceIds.includes(row.serviceId) || !visibleToKey(row, auth.apiKeyId)) {
       throw new ApiError(404, 'inbound_not_found', 'Nie znaleziono wiadomości przychodzącej o tym identyfikatorze.');
     }
     return presentInbound(row);

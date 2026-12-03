@@ -5,6 +5,7 @@ import {
 } from '../../src/integrations/config.ts';
 import { isAgent, isMailIn, isSmsGroup } from '../../src/store/integrations.ts';
 import { ORIG_MAX, isValidOrig } from '../../src/text/phone.ts';
+import { prefixProblem } from '../../src/integrations/group/prefix.ts';
 
 const outbound = () => ({ ...defaultOutboundConfig(), url: 'https://example.invalid/hook' });
 
@@ -149,9 +150,8 @@ describe('sms_group w trybie system', () => {
     expect(parseConfig('sms_group', system())).toMatchObject({ mode: 'system', origs: ['Firma'], prefix: 'Alert', confirm: { enabled: false } });
     expect(parseConfig('sms_group', { ...system(), origs: [' Firma X '] }).origs).toEqual(['Firma X']);
   });
-  it('tryb system odrzuca krótki albo pusty prefiks i włączone potwierdzenie', () => {
+  it('tryb system odrzuca krótki prefiks i włączone potwierdzenie', () => {
     expect(() => parseConfig('sms_group', { ...system(), prefix: 'Alrt' })).toThrow();
-    expect(() => parseConfig('sms_group', { ...system(), prefix: '' })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), confirm: { enabled: true } })).toThrow();
   });
@@ -160,6 +160,11 @@ describe('sms_group w trybie system', () => {
     expect(() => parseConfig('sms_group', { ...system(), origs: ['Dyspozytor12'] })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), origs: ['Fir\u0007ma'] })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), origs: Array.from({ length: 11 }, (_, i) => `Firma${i}`) })).toThrow();
+  });
+  it('tryb system przyjmuje pusty prefiks kopii, a grupa bez prefiksu nie działa (problem „missing”)', () => {
+    const copy = parseConfig('sms_group', { ...system(), prefix: '' });
+    expect(copy.prefix).toBe('');
+    expect(prefixProblem(copy, false)).toBe('missing');
   });
   it('krótki prefiks i potwierdzenie poza trybem system nadal przechodzą', () => {
     expect(parseConfig('sms_group', { ...defaultSmsGroupConfig(), prefix: 'sms', confirm: { enabled: true } }).prefix).toBe('sms');

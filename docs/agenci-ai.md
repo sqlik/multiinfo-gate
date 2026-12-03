@@ -138,7 +138,7 @@ swoich zakresów, a narzędzie „Co mogę?” jest dostępne w każdym połącz
 | Wysyłka do grup | przygotowanie SMS-a do grup SMS klucza integracji, na przykład SERWIS i FLOTA, także z terminem, bez możliwości wysłania SMS-a na numer spoza ich list; anulowanie zaplanowanej rozsyłki tej integracji |
 | Odczyt wysłanych | lista wysłanych wiadomości i rozsyłek, przebieg doręczenia, stan i raport rozsyłki oraz wysyłki z pliku |
 | Wyniki kampanii | lista kampanii, otwarcia i kliknięcia linków, odbiorcy z otwarciem i bez otwarcia |
-| Odczyt odebranych | SMS-y odebrane w usługach klucza integracji i rozmowa z jednym numerem |
+| Odczyt odebranych | rozmowa z jednym numerem i SMS-y odebrane w usługach klucza integracji, bez SMS-ów należących do grup SMS innych kluczy |
 | Odpowiedź nadawcy | przygotowanie odpowiedzi wyłącznie do autora odebranego SMS-a, także w widoku rozmowy |
 
 Agent działa w granicach klucza API integracji. Obowiązują więc konto Multiinfo tego klucza, jego
@@ -146,6 +146,11 @@ usługi, nadpisy, limit żądań na minutę i ustawienia skracania linków. Agen
 rozsyłki i kampanie całego klucza, także wysłane przez inne integracje i aplikacje korzystające z tego
 klucza. Opcja klucza **Tylko integracje** nie ogranicza agenta, ponieważ agent jest integracją, a każda
 jego wysyłka przechodzi przez jej limit części, ochronę przed burzą i dziennik.
+
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy SMS należy do klucza, w ramach którego
+utworzono grupę. Agent widzi taki SMS wyłącznie wtedy, gdy integracja „Agent AI” korzysta z klucza grupy. Na innym kluczu
+SMS nie występuje na liście odebranych ani w rozmowie, a agent nie przygotuje na niego odpowiedzi.
+Zasady przynależności przedstawia rozdział 5a.4 [Integracji z aplikacjami](integracje.md#5a4-przynaleznosc-sms-a-do-klucza-grupy).
 
 ### 3.1. Dlaczego zakresy są rozdzielone
 
@@ -526,6 +531,12 @@ Pracownik wskazuje grupę nazwą albo prefiksem, na przykład SERWIS. Grupę w t
 z systemu” agent odnajduje wyłącznie po nazwie, ponieważ prefiks takiej grupy chroni do niej
 dostęp. Opis tego trybu znajdziesz w rozdziale 5a.1 [Integracji z aplikacjami](integracje.md#5a1-trzy-tryby).
 
+Grupa, której prefiks nie spełnia zasad wersji 1.15, na przykład grupa bez prefiksu po aktualizacji,
+pozostaje na liście grup połączenia i w widoku „Co mogę?”. Panel pokazuje ją w stanie „błąd
+konfiguracji” razem z przyczyną. Agent nie przygotuje jednak SMS-a do takiej grupy,
+ponieważ bramka odpowiada odmową z przyczyną, na przykład „Grupa Dyżur IT nie działa: grupa bez
+prefiksu”. Prefiks grupy poprawia administrator bramki w panelu.
+
 ![Widok SMS-a do grupy SERWIS: treść podpisana nazwą połączenia, lista odbiorców z nazwami, okna ochrony agenta i grupy oraz przycisk Wyślij do 3 osób](obrazki/widok-grupa.png)
 
 Wysyłka przechodzi kolejno przez ochronę przed burzą integracji agenta i integracji grupy. Każda z nich
@@ -657,6 +668,10 @@ człowiek. Taką rozsyłkę anuluje w razie potrzeby administrator w panelu bram
 „Agent AI” wstrzymuje przekazanie jej rozsyłek, także SMS-ów do grupy zleconych przez agenta, a usunięcie
 integracji anuluje je od razu. Odwołany albo wygasły klucz API integracji powoduje anulowanie rozsyłki
 w chwili przekazania.
+
+Rozsyłkę do grupy wstrzymuje także wyłączenie grupy albo problem z jej prefiksem. Opis problemu
+z prefiksem znajdziesz w punkcie [Grupa SMS w stanie „błąd konfiguracji” po aktualizacji do 1.15](problemy.md#grupa-prefiks).
+Bramka przekazuje taką rozsyłkę po włączeniu grupy albo po przywróceniu jej działania w formularzu.
 
 Jeżeli bramka nie przekaże rozsyłki w ciągu 60 minut od terminu, na przykład z powodu wyłączonej integracji
 albo przerwy w pracy bramki, rozsyłka przechodzi w stan „Termin minął”. Bramka nie wysyła jej wtedy
@@ -872,7 +887,8 @@ Rozmowa wymaga odbioru SMS-ów od klientów, dlatego obowiązują następujące 
 Rozmowa obejmuje ostatnie 30 dni i najwyżej 100 pozycji, a wcześniejsze SMS-y doczytuje przycisk
 **Wcześniejsze**. Połączenie bez zakresu „Odczyt wysłanych” widzi z wysłanych wiadomości wyłącznie
 odpowiedzi oraz wysyłkę, na którą odpowiada pierwszy SMS klienta. Połączenie z tym zakresem widzi
-wszystkie wiadomości wysłane przez klucz na ten numer, także w rozsyłkach.
+wszystkie wiadomości wysłane przez klucz na ten numer, także w rozsyłkach. SMS-y należące do grup
+SMS innych kluczy nie występują w rozmowie, zgodnie z rozdziałem 3.
 
 Rozmowę z numerem krótkim, na przykład 8080, widok pokazuje bez przycisku **Poproś o odpowiedź**, ponieważ
 bramka nie wysyła SMS-ów na numery krótkie.

@@ -397,9 +397,9 @@ function answerTarget(deps: ReadDeps, ctx: ConnectionContext, q: { answersToPack
 }
 
 /**
- * Odebrane SMS-y konta klucza w usługach klucza, jak `GET /v1/inbound`, bez systemowych. Każda pozycja jest oznaczona
- * jako tekst od zewnętrznego nadawcy i ma przypisaną wysyłkę według `answersTo`. Filtr odpowiedzi na wysyłkę przegląda
- * odebrane z okna 7 dni po wysyłce.
+ * Odebrane SMS-y konta klucza w usługach klucza, jak `GET /v1/inbound`, bez systemowych i bez SMS-ów grup innego
+ * klucza. Każda pozycja jest oznaczona jako tekst od zewnętrznego nadawcy i ma przypisaną wysyłkę według `answersTo`.
+ * Filtr odpowiedzi na wysyłkę przegląda odebrane z okna 7 dni po wysyłce.
  */
 export function listInbound(deps: ReadDeps, ctx: ConnectionContext, q: {
   since?: string | undefined; until?: string | undefined; sender?: string | undefined; answersToPackage?: string | undefined; answersToMessage?: string | undefined;
@@ -413,7 +413,8 @@ export function listInbound(deps: ReadDeps, ctx: ConnectionContext, q: {
   // Koniec przedziału podany przez agenta, przed zawężeniem do okna odpowiedzi, dla decyzji o odświeżeniu widoku.
   const requested = until ?? null;
   const sender = q.sender === undefined ? undefined : phone(ctx, q.sender);
-  const base = { accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds };
+  // SMS z prefiksem grupy innego klucza należy do tamtego klucza; filtr działa w zapytaniu, więc strony liczą się po nim.
+  const base = { accountId: ctx.account.id, serviceIds: ctx.auth.allowedServiceIds, viewerKeyId: ctx.key.id };
 
   if (q.answersToPackage === undefined && q.answersToMessage === undefined) {
     const rows = deps.inbound.list({ ...base, ...(sender ? { sender } : {}), ...(since ? { since } : {}), ...(until ? { until } : {}), limit: limit + 1, offset });

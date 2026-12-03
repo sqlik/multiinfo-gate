@@ -4,6 +4,7 @@ import {
   type LinkRequest, type LinksResponse, type PreparedText,
 } from '../links/shortener.ts';
 import type { ApiKeyRow, ApiKeysRepo } from '../store/api-keys.ts';
+import { visibleToKey } from '../store/inbound-messages.ts';
 import { sha256Hex } from '../text/hash.ts';
 import { measureText, type Encoding, type EncodingRequest } from '../text/measure.ts';
 import { InvalidPhoneError, normalizePhone } from '../text/phone.ts';
@@ -92,8 +93,9 @@ export function submitMessages(deps: SubmitDeps, auth: AuthContext, input: Submi
     // Odpowiedź dotyczy jednej rozmowy: jeden odbiorca, wiadomość z tej samej usługi konta.
     if (input.to.length !== 1) throw new ApiError(400, 'in_reply_to_single', 'inReplyTo dopuszcza jednego odbiorcę.');
     const original = deps.inbound.get(input.inReplyTo);
-    // Odpowiedź na SMS powiadomienia bramki istnieje tylko w panelu, więc API jej nie zna.
-    if (!original || original.system === 1 || original.accountId !== auth.accountId || original.serviceId !== serviceId) {
+    // Odpowiedź na SMS powiadomienia bramki istnieje tylko w panelu, więc API jej nie zna. SMS grupy innego klucza
+    // wygląda tak samo jak nieistniejący; integracje odpowiadają tylko na SMS-y, które otrzymał ich klucz.
+    if (!original || original.system === 1 || original.accountId !== auth.accountId || original.serviceId !== serviceId || !visibleToKey(original, auth.apiKeyId)) {
       throw new ApiError(400, 'in_reply_to_unknown', 'Nie znaleziono takiej wiadomości przychodzącej w tej usłudze.');
     }
     // Odpowiedź idzie do tego, kto pisał: Multiinfo dostaje smsInId, a panel łączy wątek po numerze.

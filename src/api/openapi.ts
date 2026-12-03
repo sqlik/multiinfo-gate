@@ -165,7 +165,9 @@ const POLA_WIADOMOSCI: Record<string, JsonSchema> = {
     type: 'string',
     pattern: '^in_[A-Za-z0-9_]{1,40}$',
     description: 'Identyfikator wiadomości przychodzącej, na którą to jest odpowiedź. Wolno go podać tylko przy jednym'
-      + ' odbiorcy, którym jest nadawca tamtej wiadomości, i w tej samej usłudze, z której przyszła.',
+      + ' odbiorcy, którym jest nadawca tamtej wiadomości. Odpowiedź musi korzystać z usługi, z której przyszła tamta'
+      + ' wiadomość. Dla SMS-a należącego do grupy SMS innego klucza bramka zwraca błąd in_reply_to_unknown, tak jak dla'
+      + ' wiadomości nieistniejącej.',
     example: 'in_7b3d9f2a1c',
   },
   requestedBy: {
@@ -514,7 +516,7 @@ const BLEDY_INTEGRACJI: Record<string, OpenApiResponse> = {
     'Klucz nie obejmuje usługi 24139.',
   ),
   '404': blad(
-    'Brak integracji, integracja innego klucza albo innego rodzaju; bramka nie rozróżnia tych sytuacji',
+    'Brak integracji, integracja innego klucza albo innego rodzaju. Bramka nie rozróżnia tych sytuacji',
     'integration_not_found',
     'Nie znaleziono integracji z Power Automate o tym identyfikatorze.',
   ),
@@ -1165,7 +1167,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'message_not_found',
               'Nie znaleziono wiadomości o tym identyfikatorze.',
             ),
@@ -1200,7 +1202,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'message_not_found',
               'Nie znaleziono wiadomości o tym identyfikatorze.',
             ),
@@ -1298,7 +1300,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1334,7 +1336,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1379,7 +1381,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1445,7 +1447,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'package_not_found',
               'Nie znaleziono rozsyłki o tym identyfikatorze.',
             ),
@@ -1503,7 +1505,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak kampanii albo kampania innego klucza; bramka nie rozróżnia tych dwóch sytuacji',
+              'Brak kampanii albo kampania innego klucza. Bramka nie rozróżnia tych dwóch sytuacji',
               'campaign_not_found',
               'Nie znaleziono kampanii o tej nazwie.',
             ),
@@ -1516,7 +1518,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
           summary: 'Lista wiadomości przychodzących',
           description: 'Zwraca wiadomości odebrane od abonentów w usługach, do których klucz ma dostęp, od'
             + ' najnowszej. Odczyt nie wymaga subskrypcji powiadomień. Strona ma domyślnie 25 pozycji,'
-            + ' najwyżej 200.',
+            + ' najwyżej 200. Lista nie zawiera SMS-ów należących do grupy SMS innego klucza. Strony i pole'
+            + ' hasMore dotyczą wyłącznie wiadomości widocznych dla klucza.',
           security: KLUCZ,
           parameters: [
             {
@@ -1592,8 +1595,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości, wiadomość innego konta albo z usługi spoza uprawnień klucza; bramka nie rozróżnia'
-                + ' tych sytuacji',
+              'Brak wiadomości, wiadomość innego konta, wiadomość z usługi spoza uprawnień klucza albo SMS należący'
+                + ' do grupy SMS innego klucza. Bramka nie rozróżnia tych sytuacji',
               'inbound_not_found',
               'Nie znaleziono wiadomości przychodzącej o tym identyfikatorze.',
             ),

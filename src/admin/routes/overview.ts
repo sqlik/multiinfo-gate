@@ -37,6 +37,7 @@ export function registerOverviewRoutes(app: FastifyInstance, deps: AdminDeps, re
         keyNames: new Map(deps.apiKeys.list().map((k) => [k.id, k.name])),
         webhooks: deps.deliveries.counts(since),
         packages: deps.packages.countSince(since),
+        // Licznik panelu obejmuje SMS-y wszystkich kluczy, także SMS-y grup.
         inboundToday: deps.inbound.countSince(since),
         integrationsTroubled: deps.integrations.countTroubled(since) + (deps.mailIn?.troubledCount() ?? 0),
         release: pendingRelease(deps.settings),

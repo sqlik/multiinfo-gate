@@ -8,7 +8,7 @@ import {
   PACKAGE_POLL_MS, PACKAGE_POLL_TAIL_MS, REPORT_BUSY_LIMIT_MS, REPORT_RETRY_MS,
   handlePackageCreate, handlePackagePoll, handlePackageReport, overdueSweep,
 } from '../../src/worker/packages.ts';
-import { defaultAgentConfig, defaultPowerAutomateConfig, defaultSmsGroupConfig } from '../../src/integrations/config.ts';
+import { defaultAgentConfig, defaultPowerAutomateConfig, defaultSmsGroupConfig, type SmsGroupConfig } from '../../src/integrations/config.ts';
 import { AgentConnectionsRepo } from '../../src/store/agent-connections.ts';
 import { IntegrationEventsRepo } from '../../src/store/integration-events.ts';
 import { IntegrationsRepo } from '../../src/store/integrations.ts';
@@ -752,7 +752,7 @@ describe('handlePackageCreate - rozsyłka zaplanowana', () => {
     });
     const group = deps.integrations!.insert({
       name: 'SERWIS', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa',
-      enabled: 1, config: defaultSmsGroupConfig(), secrets: {}, storePayloads: 0, createdAt: NOW,
+      enabled: 1, config: { ...defaultSmsGroupConfig(), prefix: 'serwis' }, secrets: {}, storePayloads: 0, createdAt: NOW,
     });
     const agentConnectionId = new AgentConnectionsRepo(db).insert({
       integrationId: agent, name: 'Ewa Nowak', method: 'token', expiresAt: null, createdBy: 'admin', createdAt: NOW,
@@ -766,6 +766,43 @@ describe('handlePackageCreate - rozsyłka zaplanowana', () => {
     createPackage.mockResolvedValue('14');
     await handlePackageCreate(deferred!, deps, at(MIN));
     expect(deps.packages.get('pkg_1')!.status).toBe('open');
+  });
+
+  describe('rozsyłka grupy, która przed przekazaniem weszła w stan problemu prefiksu (decyzja Tomka 2026-12-03)', () => {
+    const groupPackage = (config: Partial<SmsGroupConfig>, duplicate = false) => {
+      const group = deps.integrations!.insert({
+        name: 'Ekipa serwisowa', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa',
+        enabled: 1, config: { ...defaultSmsGroupConfig(), recipients: [{ phone: '48601000021', name: '' }], ...config }, secrets: {}, storePayloads: 0, createdAt: NOW,
+      });
+      if (duplicate) db.prepare('UPDATE integrations SET prefix_duplicate = 1 WHERE id = ?').run(group);
+      return { group, job: scheduled(at(10 * MIN), { integrationId: group }) };
+    };
+
+    it('grupa z poprawnym prefiksem: rozsyłka przekazana w terminie', async () => {
+      await handlePackageCreate(groupPackage({ prefix: 'serwis' }).job, deps, NOW);
+      expect(createPackage).toHaveBeenCalledTimes(1);
+      expect(deps.packages.get('pkg_1')!.status).toBe('open');
+    });
+
+    it.each([
+      ['prefiks z dwukropkiem', { prefix: 'serwis:' }, false, 'prefiks zawiera dwukropek'],
+      ['grupa bez prefiksu', { prefix: '' }, false, 'grupa bez prefiksu'],
+      ['duplikat bez posiadacza', { prefix: 'serwis' }, true, 'prefiks zwolniony przez inną grupę'],
+    ] as const)('%s: rozsyłka czeka jak przy grupie wyłączonej, z przyczyną, i wychodzi po poprawie prefiksu', async (_label, config, duplicate, reason) => {
+      const { group, job: first } = groupPackage(config, duplicate);
+      await handlePackageCreate(first, deps, NOW);
+      expect(createPackage).not.toHaveBeenCalled();
+      expect(deps.packages.get('pkg_1')!.status).toBe('scheduled');
+      const [deferred] = deps.jobs.claim(at(MIN), 10);
+      expect(deferred).toMatchObject({ lastError: `Grupa Ekipa serwisowa, która zleciła rozsyłkę, nie działa: ${reason}.` });
+      const row = deps.integrations!.get(group)!;
+      deps.integrations!.update(group, {
+        name: row.name, serviceId: null, orig: null, preset: row.preset, enabled: 1, config: { ...(row.config as SmsGroupConfig), prefix: 'ekipa' }, storePayloads: 0,
+      }, at(MIN));
+      await handlePackageCreate(deferred!, deps, at(MIN));
+      expect(createPackage).toHaveBeenCalledTimes(1);
+      expect(deps.packages.get('pkg_1')!.status).toBe('open');
+    });
   });
 
   it('klucz odwołany: cancelled z powodem, webhook package.completed cancelled, wpis w dzienniku integracji', async () => {

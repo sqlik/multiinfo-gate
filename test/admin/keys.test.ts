@@ -167,6 +167,13 @@ describe('edycja klucza', () => {
     expect(res.body).toContain('type="date"');
   });
 
+  it('podpowiedź „Odbiera wiadomości przychodzące” mówi, że SMS grupy innego klucza otrzymuje wyłącznie tamten klucz', async () => {
+    await create();
+    const key = h.apiKeys.list()[0]!;
+    const res = await h.app.inject({ method: 'GET', url: `/klucze/${key.id}/edytuj`, headers: { cookie: h.cookie } });
+    expect(res.body.replace(/\s+/g, ' ')).toContain('Wymaga adresu webhooka. SMS należący do grupy SMS innego klucza otrzymuje wyłącznie tamten klucz.');
+  });
+
   it('zapisuje zmienione pola i pokazuje komunikat', async () => {
     await create();
     const key = h.apiKeys.list()[0]!;

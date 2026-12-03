@@ -273,7 +273,8 @@ export async function runInbound(deps: PipelineDeps, integration: InboundIntegra
   if (!resolved.ok) return unavailable(resolved.detail);
   const { key, account } = resolved;
 
-  // Odebrany SMS, do którego pasuje identyfikator zgłoszenia z ładunku (tylko z integracji tego klucza).
+  // Odebrany SMS, do którego pasuje identyfikator zgłoszenia z ładunku (tylko z integracji tego klucza). Bez filtra
+  // właściciela: identyfikator nadaje integracja klucza, który otrzymał SMS, więc SMS jest dla tego klucza widoczny.
   const ref = ticketRef(config, payload);
   const original = ref === null ? undefined : deps.inbound.findByExternalRefForKey(integration.apiKeyId, ref);
 

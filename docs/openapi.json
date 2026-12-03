@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Multiinfo Gate",
-    "version": "1.14.0",
+    "version": "1.15.0",
     "description": "Bramka SMS między aplikacjami a platformą Multiinfo operatora Plus. Opis obejmuje każde wywołanie API bramki: wysyłkę, odczyt wysłanych wiadomości, anulowanie, rozsyłkę wraz z raportem, odczyt wiadomości przychodzących oraz stan bramki. Powiadomienia webhook idą w drugą stronę, więc opisuje je dokumentacja bramki. Przyjęcie wiadomości i rozsyłki jest asynchroniczne: bramka odpowiada kodem 202 po zapisaniu żądania w kolejce, a wysyłka do Multiinfo następuje później.",
     "license": {
       "name": "MIT",
@@ -222,7 +222,7 @@
                   "inReplyTo": {
                     "type": "string",
                     "pattern": "^in_[A-Za-z0-9_]{1,40}$",
-                    "description": "Identyfikator wiadomości przychodzącej, na którą to jest odpowiedź. Wolno go podać tylko przy jednym odbiorcy, którym jest nadawca tamtej wiadomości, i w tej samej usłudze, z której przyszła.",
+                    "description": "Identyfikator wiadomości przychodzącej, na którą to jest odpowiedź. Wolno go podać tylko przy jednym odbiorcy, którym jest nadawca tamtej wiadomości. Odpowiedź musi korzystać z usługi, z której przyszła tamta wiadomość. Dla SMS-a należącego do grupy SMS innego klucza bramka zwraca błąd in_reply_to_unknown, tak jak dla wiadomości nieistniejącej.",
                     "example": "in_7b3d9f2a1c"
                   },
                   "shortenLinks": {
@@ -794,7 +794,7 @@
             }
           },
           "404": {
-            "description": "Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -884,7 +884,7 @@
             }
           },
           "404": {
-            "description": "Brak wiadomości albo wiadomość innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak wiadomości albo wiadomość innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1370,7 +1370,7 @@
             }
           },
           "404": {
-            "description": "Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1460,7 +1460,7 @@
             }
           },
           "404": {
-            "description": "Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1602,7 +1602,7 @@
             }
           },
           "404": {
-            "description": "Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1763,7 +1763,7 @@
             }
           },
           "404": {
-            "description": "Brak rozsyłki albo rozsyłka innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak rozsyłki albo rozsyłka innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1960,7 +1960,7 @@
             }
           },
           "404": {
-            "description": "Brak kampanii albo kampania innego klucza; bramka nie rozróżnia tych dwóch sytuacji",
+            "description": "Brak kampanii albo kampania innego klucza. Bramka nie rozróżnia tych dwóch sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -1982,7 +1982,7 @@
       "get": {
         "operationId": "listaWiadomosciPrzychodzacych",
         "summary": "Lista wiadomości przychodzących",
-        "description": "Zwraca wiadomości odebrane od abonentów w usługach, do których klucz ma dostęp, od najnowszej. Odczyt nie wymaga subskrypcji powiadomień. Strona ma domyślnie 25 pozycji, najwyżej 200.",
+        "description": "Zwraca wiadomości odebrane od abonentów w usługach, do których klucz ma dostęp, od najnowszej. Odczyt nie wymaga subskrypcji powiadomień. Strona ma domyślnie 25 pozycji, najwyżej 200. Lista nie zawiera SMS-ów należących do grupy SMS innego klucza. Strony i pole hasMore dotyczą wyłącznie wiadomości widocznych dla klucza.",
         "security": [
           {
             "bearerAuth": []
@@ -2185,7 +2185,7 @@
             }
           },
           "404": {
-            "description": "Brak wiadomości, wiadomość innego konta albo z usługi spoza uprawnień klucza; bramka nie rozróżnia tych sytuacji",
+            "description": "Brak wiadomości, wiadomość innego konta, wiadomość z usługi spoza uprawnień klucza albo SMS należący do grupy SMS innego klucza. Bramka nie rozróżnia tych sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -2572,7 +2572,7 @@
             }
           },
           "404": {
-            "description": "Brak integracji, integracja innego klucza albo innego rodzaju; bramka nie rozróżnia tych sytuacji",
+            "description": "Brak integracji, integracja innego klucza albo innego rodzaju. Bramka nie rozróżnia tych sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -2973,7 +2973,7 @@
             }
           },
           "404": {
-            "description": "Brak integracji, integracja innego klucza albo innego rodzaju; bramka nie rozróżnia tych sytuacji",
+            "description": "Brak integracji, integracja innego klucza albo innego rodzaju. Bramka nie rozróżnia tych sytuacji",
             "content": {
               "application/json": {
                 "schema": {
@@ -3231,7 +3231,7 @@
             }
           },
           "404": {
-            "description": "Brak integracji, integracja innego klucza albo innego rodzaju; bramka nie rozróżnia tych sytuacji",
+            "description": "Brak integracji, integracja innego klucza albo innego rodzaju. Bramka nie rozróżnia tych sytuacji",
             "content": {
               "application/json": {
                 "schema": {

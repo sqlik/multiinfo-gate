@@ -100,7 +100,7 @@ describe('katalog i formularz', () => {
     const form = (await get(NEW_FORM)).body;
     expect(form).toContain('Może też anulować wiadomość tej integracji, której Multiinfo nie przekazało jeszcze do sieci operatora, oraz jej zaplanowaną rozsyłkę.');
     expect(form).toContain('rozsyłki z pliku do 50 000 odbiorców, także z terminem');
-    expect(form).toContain('i rozmowę z jednym numerem');
+    expect(form).toContain('Agent odczytuje SMS-y odebrane w usługach klucza tej integracji i rozmowę z jednym numerem, bez SMS-ów należących do grup SMS innych kluczy. Treść trafia do agenta oznaczona jako tekst od zewnętrznego nadawcy.');
     expect(form).toContain('Może też anulować zaplanowany SMS do grupy tej integracji, zanim bramka przekaże go do Multiinfo.');
     expect(form).not.toContain('abonentowi');
   });

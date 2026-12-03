@@ -357,6 +357,57 @@ w panelu. Gdy błąd wystąpił po powrocie z nowszej wersji, możesz zamiast te
 sprzed aktualizacji według rozdziału [Po aktualizacji coś nie działa](#po-aktualizacji). Zmiany
 zapisane po aktualizacji nie znajdują się w tej kopii.
 
+## Grupa SMS w stanie „błąd konfiguracji” po aktualizacji do 1.15 {#grupa-prefiks}
+
+Objaw: lista integracji pokazuje grupę SMS w stanie „błąd konfiguracji” razem z przyczyną, na
+przykład „grupa bez prefiksu”. Grupa nie rozsyła SMS-ów, a przycisk **Włącz** jej nie włącza.
+Dziennik włączonej grupy zawiera wpis „błąd” z tą samą przyczyną po każdym starcie bramki, w tym
+po aktualizacji. Taki wpis powstaje także wtedy, gdy uprawniony nadawca wyśle SMS, który przed
+aktualizacją trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
+administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla grupy.
+
+![Strona grupy w stanie „błąd konfiguracji”: ostrzeżenie z przyczyną „grupa bez prefiksu” i odnośnikiem do dokumentacji, wiersz Prefiks z informacją, że grupa nie działa, oraz wpis „błąd” w dzienniku](obrazki/grupa-blad-prefiksu.png)
+
+Od wersji 1.15 prefiks jest obowiązkowy w każdej grupie i musi być unikalny w bramce. Dzięki temu
+SMS z prefiksem pasuje najwyżej do jednej grupy, a SMS od uprawnionego nadawcy tej grupy otrzymuje
+wyłącznie jej klucz API. Grupa zapisana przed aktualizacją, która nie spełnia tych zasad, nie działa
+do chwili poprawienia prefiksu. Do tej chwili SMS z dotychczasowym prefiksem nie należy do klucza
+tej grupy, dlatego mogą go otrzymywać aplikacje innych kluczy tej samej usługi. Pozostałe ustawienia
+grupy, w tym listy nadawców i odbiorców, pozostają bez zmian. W tym samym stanie jest kopia grupy
+utworzona przyciskiem **Utwórz kopię**, ponieważ kopia nie przejmuje prefiksu.
+
+| Przyczyna | Znaczenie | Rozwiązanie |
+|---|---|---|
+| grupa bez prefiksu | grupa przyjmowała dotąd każdy SMS od uprawnionego nadawcy albo jest kopią innej grupy | ustawić prefiks w formularzu grupy i przekazać go nadawcom |
+| prefiks zawiera dwukropek | dwukropek kończy prefiks w SMS-ie, dlatego nie może być jego częścią | usunąć dwukropek z prefiksu w formularzu grupy |
+| prefiks niezgodny z zasadami grupy | prefiks zapisany we wcześniejszej wersji zawiera znak niewidoczny, na przykład ukryty znak w emoji ⚠️ | ustawić w formularzu grupy prefiks bez emoji i znaków niewidocznych |
+| prefiks używany przez grupę o podanej nazwie | ten sam prefiks zachowała inna grupa | ustawić w formularzu nowy prefiks albo usunąć grupę |
+| prefiks zwolniony przez inną grupę | prefiks zachowała inna grupa, która została potem usunięta albo zmieniła prefiks | zapisać grupę w formularzu z dotychczasowym prefiksem |
+
+Prefiks ze spacją, dłuższy niż 20 znaków albo w trybie „Nadawca z systemu” krótszy niż 5 znaków nie
+przechodzi sprawdzenia konfiguracji. Taką grupę opisuje punkt
+[Integracja w stanie „błąd konfiguracji”](#blad-konfiguracji-integracji).
+
+Gdy przed aktualizacją kilka grup używało tego samego prefiksu, prefiks zachowuje grupa zdolna do
+działania, czyli włączona, której klucz API nie został odwołany i nie wygasł. Wśród grup w tym samym
+stanie prefiks zachowuje grupa utworzona wcześniej. Bramka porównuje przy tym prefiksy bez względu
+na wielkość liter i polskie znaki, dlatego „Serwis” i „serwis” są tym samym prefiksem.
+
+Aby przywrócić działanie grupy:
+
+1. Otwórz grupę na liście integracji i wybierz **Edytuj**.
+2. W sekcji **Prefiks** wpisz słowo bez spacji i bez dwukropka, którego nie używa inna grupa.
+3. Wybierz **Zapisz grupę**.
+4. Gdy grupa jest wyłączona, wybierz na jej stronie **Włącz**.
+
+Oczekiwany wynik: strona grupy nie pokazuje przyczyny, a lista integracji nie pokazuje już stanu
+„błąd konfiguracji”. Nowy prefiks przekaż nadawcom albo ustaw w aplikacji wysyłającej, na przykład
+w Twilio.
+
+Jeżeli wynik jest inny: formularz odrzuca zapis i podaje przyczynę. Gdy prefiks jest już używany
+przez inną grupę, komunikat podaje jej nazwę, także gdy grupa należy do innego konta. Wybierz
+wtedy inne słowo i zapisz grupę ponownie.
+
 ## Bramka nie widzi SMS-ów od abonentów {#sms-od-abonentow}
 
 Objaw: SMS wysłany z telefonu na numer usługi nie pojawia się w zakładce **Odebrane**. Dziennik

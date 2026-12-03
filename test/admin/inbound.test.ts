@@ -282,3 +282,31 @@ describe('ślady integracji na odebranej', () => {
     expect(res.body).toContain('integracja');
   });
 });
+
+describe('właściciel SMS-a z prefiksem grupy (1.15)', () => {
+  const dyzur = () => h.integrations.insert({
+    name: 'Dyżur IT', kind: 'sms_group', apiKeyId, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+    config: { ...defaultSmsGroupConfig(), mode: 'lists', prefix: 'dyzur', senders: [{ phone: '48601000001', name: '' }], recipients: [{ phone: '48601000002', name: '' }] },
+    secrets: {}, storePayloads: 0, createdAt: NOW,
+  });
+
+  it('szczegóły pokazują klucz i grupę, do których należy SMS', async () => {
+    const groupId = dyzur();
+    seed('in_1', { ownerKeyId: apiKeyId, groupId });
+    const res = await page('/odebrane/in_1');
+    expect(res.body).toContain(`<div>Należy do klucza</div><div>Powiadomienia CRM, grupa <a href="/integracje/${groupId}">Dyżur IT</a></div>`);
+  });
+
+  it('po usunięciu grupy szczegóły pokazują sam klucz', async () => {
+    const groupId = dyzur();
+    seed('in_1', { ownerKeyId: apiKeyId, groupId });
+    h.integrations.remove(groupId);
+    const res = await page('/odebrane/in_1');
+    expect(res.body).toContain('<div>Należy do klucza</div><div>Powiadomienia CRM</div>');
+  });
+
+  it('SMS bez właściciela nie ma wiersza klucza', async () => {
+    seed('in_1');
+    expect((await page('/odebrane/in_1')).body).not.toContain('Należy do klucza');
+  });
+});

@@ -201,6 +201,16 @@ describe('opis API', () => {
     expect(JSON.stringify(anuluj.responses['404'])).toContain('package_not_found');
   });
 
+  it('odczyt wiadomości przychodzących i inReplyTo opisują SMS należący do grupy SMS innego klucza (1.15)', () => {
+    const lista = doc.paths['/v1/inbound']!.get!;
+    expect(lista.description).toContain('Lista nie zawiera SMS-ów należących do grupy SMS innego klucza');
+    const jedna = doc.paths['/v1/inbound/{id}']!.get!;
+    expect(jedna.responses['404']!.description).toContain('wiadomość z usługi spoza uprawnień klucza albo SMS należący do grupy SMS innego klucza. Bramka nie rozróżnia tych sytuacji');
+    const wyslij = doc.paths['/v1/messages']!.post!;
+    expect(wyslij.requestBody!.content['application/json']!.schema.properties!.inReplyTo!.description).toContain('Dla SMS-a należącego do grupy SMS innego klucza bramka zwraca błąd in_reply_to_unknown, tak jak dla wiadomości nieistniejącej.');
+    expect(wyslij.responses['400']!.description).toContain('in_reply_to_unknown');
+  });
+
   it('zapisany plik zgadza się z modułem', () => {
     const zapisany = JSON.parse(readFileSync('docs/openapi.json', 'utf8'));
     expect(zapisany).toEqual(JSON.parse(JSON.stringify(doc)));

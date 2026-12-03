@@ -62,6 +62,7 @@ import { PackagesRepo } from './store/packages.ts';
 import { WebhookDeliveriesRepo } from './store/webhook-deliveries.ts';
 import { ClientPool } from './worker/clients.ts';
 import { Worker } from './worker/loop.ts';
+import { notePrefixProblemsAtStart } from './worker/integrations.ts';
 import { newIncidentId, startEmergency } from './startup/emergency.ts';
 import { isKeyMismatch, KeyMismatchError, verifyMasterKey } from './startup/key-check.ts';
 import { classifyStartupError, isListenError } from './startup/reason.ts';
@@ -154,6 +155,11 @@ async function startNormal(config: AppConfig, log: Logger, install: InstallKind 
   const sessions = new SessionStore();
   const clients = new ClientPool(accounts, config.masterKey);
   const integrations = new IntegrationsRepo(db, config.masterKey);
+  // Grupy sprzed 1.15 z tym samym prefiksem: prefiks zachowuje jedna, pozostałe nie działają do zapisu formularza.
+  // Przed startem odbiornika, żeby żaden SMS nie trafił do dwóch grup.
+  for (const { id, holderId } of integrations.markPrefixDuplicates(new Date())) {
+    log.warn('grupa.duplikat_prefiksu', { integrationId: id, holderId });
+  }
   const integrationEvents = new IntegrationEventsRepo(db, config.masterKey);
   const guards = new IntegrationGuardsRepo(db);
   const mailIn = new MailInRepo(db);
@@ -180,6 +186,8 @@ async function startNormal(config: AppConfig, log: Logger, install: InstallKind 
   });
   const releases = new ReleaseChecker({ settings, notifier, log, enabled: config.updateCheck });
   const integrationEmit = { integrations, integrationEvents, guards, deliveries, jobs, engine, notifier, log, group: { accounts, apiKeys, messages, events, jobs, inbound, ...links } };
+  // Grupa, która po aktualizacji do 1.15 przestała działać, daje sygnał od razu, a nie przy pierwszym SMS-ie nadawcy.
+  notePrefixProblemsAtStart(integrationEmit, new Date());
 
   const backups = new BackupScheduler({
     db, dir: join(config.dataDir, 'backups'), retentionDays: config.backupRetentionDays, log,

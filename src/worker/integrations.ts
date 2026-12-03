@@ -1,5 +1,7 @@
 import { OUTBOUND_EVENTS, type OutboundConfig, type OutboundEvent } from '../integrations/config.ts';
 import { matches } from '../integrations/conditions.ts';
+import { groupHasPrefixProblem } from '../integrations/group/owner.ts';
+import { prefixProblem, prefixProblemReason } from '../integrations/group/prefix.ts';
 import { runSmsGroup, type PipelineDeps, type ReceivedEvent, type SmsGroupIntegration } from '../integrations/pipeline.ts';
 import { TemplateEngine, TemplateError } from '../integrations/templates.ts';
 import { silentLogger, type Logger } from '../log.ts';
@@ -33,6 +35,8 @@ export interface EmitIntegrationsOptions {
   scrubAfter?: boolean;
   /** Termin, po którym body i nagłówki dostawy znikają (retencja kodu przy link.opened). */
   purgeAfter?: string;
+  /** Grupy, które nie rozsyłają tego SMS-a, bo należy on do innej grupy z tym samym prefiksem (`shadowedGroups`). */
+  skipGroupIds?: ReadonlySet<number>;
 }
 
 export const isOutboundEvent = (event: string): event is OutboundEvent => (OUTBOUND_EVENTS as readonly string[]).includes(event);
@@ -132,6 +136,11 @@ export function emitIntegrations(
     if (integration.kind === 'sms_group') {
       // Grupa z wybraną usługą nasłuchuje tylko jej; SMS z innej usługi klucza nie dotyczy tej grupy.
       if (integration.serviceId !== null && payload.serviceId !== integration.serviceId) continue;
+      // Grupa z problemem prefiksu nie działa. Wpis w jej dzienniku zapisuje odbiornik (`notePrefixProblems`),
+      // wyłącznie dla SMS-a, który trafiłby do niej przed 1.15.
+      if (groupHasPrefixProblem(integration as SmsGroupIntegration)) continue;
+      // SMS należy do innej grupy z tym samym prefiksem; wpis zapisuje odbiornik (`noteShadowedGroups`).
+      if (opts.skipGroupIds?.has(integration.id)) continue;
       runGroup(deps, integration as SmsGroupIntegration, payload as unknown as ReceivedEvent, now);
       continue;
     }
@@ -177,6 +186,68 @@ export function emitIntegrations(
     }
   }
   return ids;
+}
+
+/**
+ * Wpis „błąd” z przyczyną i powiadomienie dla grup z problemem prefiksu, do których SMS trafiłby przed 1.15
+ * (`prefixHits`). Odbiornik wywołuje to dla grup wszystkich kluczy konta, także gdy SMS należy do innego klucza:
+ * dziennik integracji widzi wyłącznie administrator. Powiadomienie najwyżej raz na godzinę dla grupy. Błąd zapisu
+ * wpisu nie może cofnąć zapisu odebranego SMS-a, dlatego zostaje w dzienniku procesu.
+ */
+export function notePrefixProblems(deps: IntegrationEmitDeps, hits: SmsGroupIntegration[], event: ReceivedEvent, now: Date): void {
+  for (const group of hits) recordPrefixProblem(deps, group, event, now, 'integracja.grupa.prefiks', () => problemOf(deps, group, now));
+}
+
+/**
+ * Sygnał po aktualizacji do 1.15: przy starcie bramki każda grupa zdolna do działania, czyli włączona przy czynnym
+ * kluczu, z problemem prefiksu otrzymuje wpis „błąd” z przyczyną i powiadomienie z reguły „Błąd integracji”,
+ * najwyżej jedno na godzinę dla grupy, wspólnie z powiadomieniem przy SMS-ie. Bez tego administrator dowiedziałby się
+ * o grupie, która przestała działać, dopiero po pierwszym SMS-ie nadawcy, często alarmowym.
+ */
+export function notePrefixProblemsAtStart(deps: Pick<IntegrationEmitDeps, 'integrations' | 'integrationEvents' | 'notifier' | 'log'>, now: Date): void {
+  for (const group of deps.integrations.groupsAbleToWork(now)) {
+    recordPrefixProblem(deps, group, null, now, 'grupa.problem_prefiksu', () => problemOf(deps, group, now));
+  }
+}
+
+const problemOf = (deps: Pick<IntegrationEmitDeps, 'integrations'>, group: SmsGroupIntegration, now: Date): { problem: string; reason: string } | null => {
+  const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
+  if (problem === null) return null;
+  const holder = problem === 'duplicate' ? deps.integrations.prefixHolderName(group.id, now) : null;
+  return { problem, reason: prefixProblemReason(problem, holder === null ? null : { name: holder }) };
+};
+
+/**
+ * Wpis „błąd” i powiadomienie dla grup, które także przyjęłyby SMS należący do grupy `owner` (`shadowedGroups`).
+ * Taki stan daje wyłącznie zmiana bazy z pominięciem panelu, a najbliższy start oznacza te grupy jako duplikaty.
+ * Te same gwarancje co `notePrefixProblems`: wpis nie cofa zapisu SMS-a i respektuje przechowywanie ładunków.
+ */
+export function noteShadowedGroups(deps: IntegrationEmitDeps, shadowed: SmsGroupIntegration[], owner: { name: string }, event: ReceivedEvent, now: Date): void {
+  for (const group of shadowed) {
+    recordPrefixProblem(deps, group, event, now, 'integracja.grupa.prefiks', () => ({ problem: 'duplicate', reason: prefixProblemReason('duplicate', { name: owner.name }) }));
+  }
+}
+
+/** Wpis „błąd”, powiadomienie i ostrzeżenie w dzienniku procesu; wyjątek nie przerywa odbioru ani startu. `event`: odebrany SMS albo `null` przy starcie. */
+function recordPrefixProblem(
+  deps: Pick<IntegrationEmitDeps, 'integrationEvents' | 'notifier' | 'log'>, group: SmsGroupIntegration, event: ReceivedEvent | null, now: Date,
+  logMsg: string, find: () => { problem: string; reason: string } | null,
+): void {
+  const log = deps.log ?? silentLogger;
+  try {
+    const found = find();
+    if (found === null) return;
+    const { problem, reason } = found;
+    deps.integrationEvents.record({
+      integrationId: group.id, at: now, result: 'error', reason, logLimit: group.config.eventLogLimit,
+      ...(event === null ? {} : { sourceIp: event.from, inboundId: event.id }),
+      payload: event !== null && group.storePayloads === 1 ? JSON.stringify(event) : null,
+    });
+    deps.notifier?.notify('integration_error', `integration:${group.id}`, `${group.name}: ${reason}`, now, hourlyKey('prefiks', group.id, now));
+    log.warn(logMsg, { integrationId: group.id, problem });
+  } catch (e) {
+    log.error('integracja.grupa.prefiks_wyjatek', { integrationId: group.id, error: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 /**
