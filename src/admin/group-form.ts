@@ -2,7 +2,7 @@ import { GROUP_LIMITS, hasInvisible, parseConfig, prefixLength, type GroupMode, 
 import { memberLines, origLines, parseMemberLines, parseOrigLines } from '../integrations/group/members.ts';
 import type { ReceivedEvent } from '../integrations/pipeline.ts';
 import type { TemplateEngine } from '../integrations/templates.ts';
-import { normalizeRecipient } from '../text/phone.ts';
+import { normalizeRecipient, stripPhone } from '../text/phone.ts';
 import { commonFromValues } from './integration-form.ts';
 import type { RuleValues } from './views/integrations.ts';
 import { validationMessage } from '../zod.ts';
@@ -171,16 +171,17 @@ export function groupNeedsAdvanced(config: SmsGroupConfig): boolean {
 /**
  * Próbka do „Sprawdź”: numer z pola albo pierwszy nadawca, członek lub nadpis; treść z pola albo
  * `<prefiks> Awaria pompy w hali B, proszę o kontakt`. Numer z pola przechodzi przez normalizację, żeby `+48 601…` pasowało do listy;
- * zapis niedający się znormalizować zostaje surowy, jak nadawca alfanumeryczny u odbiornika.
+ * nadpis ma postać, w jakiej odbiornik przekazuje nadawcę alfanumerycznego do potoku (`normalizeSender` spada na `stripPhone`),
+ * żeby szablon z `{{ from }}` wyglądał w podglądzie tak jak w SMS-ie.
  */
 export function groupSampleEvent(v: GroupFormValues, config: SmsGroupConfig, now: Date, countryCode = '48'): ReceivedEvent {
-  const firstPhone = config.mode === 'system' ? config.origs[0] ?? '' : (config.mode === 'closed' ? config.members : config.senders)[0]?.phone ?? '';
+  const firstPhone = config.mode === 'system' ? stripPhone(config.origs[0] ?? '') : (config.mode === 'closed' ? config.members : config.senders)[0]?.phone ?? '';
   let from = firstPhone;
   if (v.sampleFrom !== '') {
     try {
       from = normalizeRecipient(v.sampleFrom, countryCode);
     } catch {
-      from = v.sampleFrom;
+      from = stripPhone(v.sampleFrom);
     }
   }
   const text = v.sampleText.trim() !== '' ? v.sampleText : [config.prefix, 'Awaria pompy w hali B, proszę o kontakt'].filter((p) => p !== '').join(' ');

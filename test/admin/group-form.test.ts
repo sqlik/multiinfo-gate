@@ -117,10 +117,10 @@ describe('tryb „Nadawca z systemu”', () => {
     const config = (groupFormToConfig(groupFormValues(sysBase), '48', engine) as { config: SmsGroupConfig }).config;
     expect(groupFormToConfig(groupConfigToValues(config, baseValues), '48', engine)).toEqual({ ok: true, config });
   });
-  it('próbka: pierwszy nadpis z listy i prefiks, a nadpis z pola próbki bez zmian', () => {
+  it('próbka: pierwszy nadpis z listy w postaci z odbiornika i prefiks; nadpis z pola próbki bez spacji', () => {
     const config = (groupFormToConfig(groupFormValues(sysBase), '48', engine) as { config: SmsGroupConfig }).config;
     const v = groupConfigToValues(config, baseValues);
-    expect(groupSampleEvent(v, config, NOW)).toMatchObject({ from: 'Firma X', text: 'Alert Awaria pompy w hali B, proszę o kontakt' });
+    expect(groupSampleEvent(v, config, NOW)).toMatchObject({ from: 'FirmaX', text: 'Alert Awaria pompy w hali B, proszę o kontakt' });
     expect(groupSampleEvent({ ...v, sampleFrom: 'infoSMS' }, config, NOW).from).toBe('infoSMS');
   });
 });
