@@ -91,11 +91,11 @@ aplikacji, która wysyła wiadomości przez zewnętrzną usługę SMS, na przyk�
 przychodzi z nadpisu zamiast z numeru telefonu. Nadpis nie potwierdza tożsamości nadawcy, dlatego dostęp do grupy chroni
 obowiązkowy prefiks, a panel ostrzega o tym ryzyku przy konfiguracji grupy.
 
-Wersja 1.15 przypisuje SMS z prefiksem grupy do klucza API grupy. Otrzymują go wyłącznie webhook,
-integracje, API odbioru i agenci AI tego klucza, a pozostałe aplikacje na tej samej usłudze go
-nie widzą. Dlatego prefiks jest obowiązkowy w każdej grupie i unikalny w bramce. Grupę bez
-prefiksu albo z prefiksem innej grupy panel oznacza stanem „błąd konfiguracji” do chwili
-poprawienia prefiksu.
+Od wersji 1.15 SMS, który uprawniony nadawca rozpoczyna prefiksem grupy, należy do klucza API tej
+grupy. Otrzymują go wyłącznie webhook, integracje, API odbioru i agenci AI tego klucza, a pozostałe
+aplikacje na tej samej usłudze go nie widzą. Dlatego prefiks jest obowiązkowy w każdej grupie
+i unikalny w bramce. Grupę bez prefiksu, z dwukropkiem w prefiksie albo z prefiksem innej grupy
+panel oznacza stanem „błąd konfiguracji” do chwili poprawienia prefiksu.
 
 ## Co trzeba mieć
 

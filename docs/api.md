@@ -33,8 +33,8 @@ Od wersji 1.13 bramka przechowuje rozsyłkę z terminem do chwili przekazania do
 aplikacja może ją anulować. Rozsyłka z terminem otrzymuje nowe stany `scheduled` i `overdue`, opisane
 w rozdziale 5.2, a anulowanie opisuje rozdział 5.5.
 
-Od wersji 1.15 SMS z prefiksem grupy SMS należy do klucza, w ramach którego utworzono grupę.
-Pozostałe klucze nie otrzymują go w powiadomieniu `message.received` i nie widzą go w odczycie.
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy SMS należy do klucza, w ramach którego
+utworzono grupę. Pozostałe klucze nie otrzymują go w powiadomieniu `message.received` i nie widzą go w odczycie.
 Zasady przedstawia rozdział 5a.
 
 Dokument opisuje każde wywołanie w tym samym układzie: przeznaczenie, pełne żądanie w siedmiu
@@ -2966,8 +2966,8 @@ Przykład `link.opened` dla odbiorcy rozsyłki:
 Powiadomienie `message.received` zawiera treść zawsze, także gdy konto nie przechowuje treści.
 To jedyna chwila, w której aplikacja może ją otrzymać. Odbiór włącza się dla klucza w panelu, polem
 „Odbiera wiadomości przychodzące”. Kilka kluczy z dostępem do tej samej usługi może odbierać
-jednocześnie. Każdy otrzymuje własne powiadomienie. Wyjątkiem jest SMS z prefiksem grupy SMS,
-który od wersji 1.15 otrzymuje wyłącznie klucz grupy, zgodnie z rozdziałem 5a.
+jednocześnie. Każdy otrzymuje własne powiadomienie. Wyjątkiem jest SMS od uprawnionego
+nadawcy z prefiksem grupy SMS, który od wersji 1.15 otrzymuje wyłącznie klucz grupy, zgodnie z rozdziałem 5a.
 
 ### 6.3. Ponowienia i kolejność
 

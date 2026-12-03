@@ -420,7 +420,7 @@ Integracja z SMS-a wybiera zdarzenia, na które reaguje: `message.received` (ode
 statusy wysyłki `message.sent`, `message.delivered` i `message.failed` oraz od wersji 1.11
 `link.opened`, w formularzu „link otwarty”. Zdarzenie `link.opened` informuje o pierwszym wejściu
 odbiorcy w krótki link skracacza z artykułu [Skracacz linków i kampanie](skracacz.md). Integracja
-reaguje tylko na zdarzenia z usług, do których klucz ma dostęp. Od wersji 1.15 SMS z prefiksem
+reaguje tylko na zdarzenia z usług, do których klucz ma dostęp. Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem
 grupy SMS otrzymują wyłącznie integracje klucza grupy, zgodnie z rozdziałem 5a.4. Zdarzenie „link otwarty” wybiera
 się w trybie zaawansowanym formularza albo w integracji „Własne”. Na przykład biuro handlowe
 otrzymuje wtedy w Slacku wiadomość, gdy klient otworzy link do oferty. Włączona integracja nasłuchująca
@@ -1042,8 +1042,8 @@ usługę SMS, na przykład Twilio. Taka wiadomość nie przychodzi z numeru tele
 czyli nazwy nadawcy wyświetlanej w miejscu numeru. Obsługuje ją trzeci tryb grupy „Nadawca
 z systemu”, opisany w rozdziale 5a.1.
 
-Od wersji 1.15 SMS z prefiksem grupy należy do klucza API, w ramach którego utworzono grupę.
-Otrzymują go wyłącznie webhook, integracje, API odbioru i agenci AI tego klucza. Dlatego prefiks
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy należy do klucza API, w ramach
+którego utworzono grupę. Otrzymują go wyłącznie webhook, integracje, API odbioru i agenci AI tego klucza. Dlatego prefiks
 jest obowiązkowy w każdym trybie i musi być unikalny w bramce. Zasady prefiksu przedstawia
 rozdział 5a.3, a przynależność SMS-a do klucza rozdział 5a.4.
 
@@ -1128,8 +1128,8 @@ Tryb zaawansowany dodaje warunek z rozdziału 3.6, szablon Liquid jako trzeci wa
 ochronę przed burzą, rozmiar dziennika i przechowywanie ładunków. Grupa zapisana z warunkiem
 albo szablonem Liquid otwiera się do edycji od razu w trybie zaawansowanym.
 
-Druga grupa na tym samym numerze, na przykład biuro obok ekipy serwisowej, to druga integracja na tym
-samym kluczu i tej samej usłudze, z innym prefiksem. Jedna grupa ma jeden prefiks.
+Drugą grupę na tym samym numerze, na przykład biuro obok ekipy serwisowej, tworzy się jako drugą
+integrację na tym samym kluczu i tej samej usłudze, z innym prefiksem. Każda grupa używa jednego prefiksu.
 
 ### 5a.3. Prefiks
 
@@ -1140,7 +1140,8 @@ Prefiks jest pierwszym słowem SMS-a i wskazuje grupę. Od wersji 1.15 obowiązu
 - prefiks jest unikalny w bramce, także względem grup wyłączonych oraz grup innych kluczy i kont
 
 Prefiks liczy od 1 do 20 znaków i może zawierać znaki inne niż litery i cyfry, na przykład
-`#serwis` albo `hala-B`. Bramka porównuje prefiks z początkiem treści SMS-a bez względu na
+`#serwis` albo `hala-B`. Prefiks nie może zawierać znaków niewidocznych. Taki znak zawierają
+niektóre emoji, na przykład ⚠️, dlatego formularz odrzuca prefiks z takim emoji. Bramka porównuje prefiks z początkiem treści SMS-a bez względu na
 wielkość liter i sprowadza polskie znaki do łacińskich. Dlatego „Serwis” i „serwis” są tym samym
 prefiksem, podobnie jak „Łódź” i „lodz”. Gdy inna grupa używa już tego prefiksu, formularz
 odrzuca zapis i podaje nazwę tej grupy.
@@ -1174,14 +1175,18 @@ spację i treść `Alert: awaria zasilania`. Bramka zdejmuje wyłącznie prefiks
 otrzymują `Alert: awaria zasilania`. Szablon treści, który powtarza prefiks, ujawnia go wszystkim
 odbiorcom grupy.
 
-Grupa zapisana przed wersją 1.15 bez prefiksu, z dwukropkiem w prefiksie albo z prefiksem innej
-grupy nie działa do chwili poprawienia prefiksu w formularzu. Lista integracji pokazuje ją w stanie
-„błąd konfiguracji” razem z przyczyną. Opis postępowania znajdziesz w artykule
-[Rozwiązywanie problemów](problemy.md#grupa-prefiks).
+Grupa zapisana przed wersją 1.15, której prefiks nie spełnia tych zasad, nie działa do chwili
+poprawienia prefiksu w formularzu. Dotyczy to na przykład grupy bez prefiksu, z dwukropkiem
+w prefiksie albo z prefiksem innej grupy. Lista integracji pokazuje taką grupę w stanie „błąd
+konfiguracji” razem z przyczyną. Gdy przed aktualizacją kilka grup używało tego samego prefiksu,
+prefiks zachowuje grupa zdolna do działania, czyli włączona, której klucz API nie został odwołany
+i nie wygasł. Wśród grup w tym samym stanie prefiks zachowuje grupa utworzona wcześniej. Opis
+postępowania znajdziesz w artykule [Rozwiązywanie problemów](problemy.md#grupa-prefiks).
 
 ### 5a.4. Przynależność SMS-a do klucza grupy
 
-Od wersji 1.15 SMS z prefiksem grupy należy do klucza API, w ramach którego utworzono grupę.
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy należy do klucza API, w ramach którego
+utworzono grupę.
 W obrębie tego klucza SMS trafia tam, gdzie dotychczas: do webhooka `message.received`, do
 integracji z SMS-a, do grup, do API odbioru i do agentów AI. Pozostałe klucze z dostępem do tej
 samej usługi nie otrzymują tego SMS-a i nie widzą go w API ani w rozmowie z agentem. Panel bramki
@@ -1193,9 +1198,10 @@ klientów i zakłada z nich zgłoszenia. Alarm trafia do dyżuru IT i do aplikac
 „Monitoring”, ale nie trafia do systemu CRM. Odpowiedź klienta bez prefiksu otrzymują nadal
 oba klucze.
 
-SMS należy do klucza grupy, gdy spełnia jednocześnie trzy warunki:
+SMS należy do klucza grupy, gdy są spełnione jednocześnie cztery warunki:
 
 - grupa jest włączona, nasłuchuje usługi, w której odebrano SMS, a jej prefiks spełnia zasady z rozdziału 5a.3
+- klucz API grupy jest czynny, czyli nie został odwołany i nie wygasł
 - SMS tekstowy zaczyna się od prefiksu grupy, także gdy poza prefiksem nie zawiera treści
 - nadawca jest uprawniony do pisania w grupie jako numer z listy, członek grupy zamkniętej albo nadpis z listy
 
@@ -1204,10 +1210,15 @@ gdy grupa go nie roześle, na przykład z powodu ochrony przed burzą, niespełn
 wiadomości zaległej.
 
 Pozostałe SMS-y nie należą do żadnego klucza, dlatego otrzymują je wszystkie klucze usługi, tak
-jak przed wersją 1.15. Dotyczy to SMS-a z prefiksem od nadawcy spoza listy, odpowiedzi odbiorców
-grupy na rozesłany SMS oraz SMS-ów odebranych przed aktualizacją. Bramka zapisuje przynależność
-przy odbiorze SMS-a. Późniejsza zmiana prefiksu ani usunięcie grupy jej nie zmieniają, dlatego
-wcześniejsze SMS-y grupy pozostają niewidoczne dla innych kluczy.
+jak przed wersją 1.15. Dotyczy to w szczególności:
+
+- SMS-a z prefiksem od nadawcy spoza listy uprawnionych
+- SMS-a z prefiksem grupy wyłączonej, grupy przy nieczynnym kluczu albo grupy w stanie „błąd konfiguracji”
+- odpowiedzi odbiorców grupy na rozesłany SMS
+- SMS-ów odebranych przed aktualizacją
+
+Bramka zapisuje przynależność przy odbiorze SMS-a. Późniejsza zmiana prefiksu ani usunięcie grupy
+jej nie zmieniają, dlatego wcześniejsze SMS-y grupy pozostają niewidoczne dla innych kluczy.
 
 Aplikację, która odczytuje SMS-y grupy, należy podłączyć do klucza grupy. Szczegóły odebranej
 wiadomości w panelu zawierają wiersz „Należy do klucza” z nazwą klucza i grupy.
@@ -1310,14 +1321,17 @@ odbiorcy pokazują w wierszu „Integracja” nazwę grupy.
   przez innych nadawców. Na liście uprawnionych należy wpisać wyłącznie nadpis ustawiony dla
   firmy w aplikacji wysyłającej
 - Prefiks jest widoczny w panelu bramki: w treści odebranej wiadomości, w ładunkach dziennika
-  i w szczegółach grupy. Spośród aplikacji SMS z prefiksem otrzymują wyłącznie webhook,
-  integracje, API odbioru i agenci AI klucza grupy, zgodnie z rozdziałem 5a.4. Pozostałe klucze
-  usługi widzą prefiks w SMS-ach odebranych przed wersją 1.15 oraz w SMS-ach, które nie należą
-  do grupy, na przykład od nadawcy albo nadpisu spoza listy uprawnionych. Jeżeli przed aktualizacją
-  prefiks trafiał do aplikacji innych kluczy, zalecana jest jego zmiana. Prefiksu nie należy przekazywać osobom, które nie zarządzają bramką
-  ani aplikacją wysyłającą. Prefiks trafia także do odbiorców grupy, gdy
-  szablon treści go powtarza. Po ujawnieniu prefiksu należy go zmienić w grupie i w aplikacji
-  wysyłającej
+  i w szczegółach grupy. Poza panelem SMS z prefiksem otrzymują wyłącznie webhook, integracje,
+  API odbioru i agenci AI klucza grupy, zgodnie z rozdziałem 5a.4. Pozostałe klucze usługi widzą
+  prefiks w SMS-ach, które nie należą do klucza grupy. Takie SMS-y wymienia rozdział 5a.4, na
+  przykład SMS od nadpisu spoza listy uprawnionych
+- W trybie „Nadawca z systemu” pozostałe klucze otrzymują także SMS-y z aplikacji wysyłającej,
+  gdy grupa jest wyłączona albo w stanie „błąd konfiguracji”. Dlatego na czas wyłączenia grupy
+  zalecane jest wstrzymanie wysyłki w tej aplikacji
+- Jeżeli przed aktualizacją prefiks trafiał do aplikacji innych kluczy, zalecana jest jego zmiana.
+  Prefiksu nie należy przekazywać osobom, które nie zarządzają bramką ani aplikacją wysyłającą.
+  Prefiks trafia także do odbiorców grupy, gdy szablon treści go powtarza. Po ujawnieniu prefiksu
+  należy go zmienić w grupie i w aplikacji wysyłającej
 - W trybie „Nadawca z systemu” SMS od uprawnionego nadpisu bez prefiksu grupy zostaje pominięty,
   a bramka wysyła powiadomienie z reguły „Błąd integracji”, najwyżej jedno na godzinę dla grupy.
   Powiadomienie wskazuje zwykle aplikację bez ustawionego prefiksu, ale może też oznaczać, że ktoś

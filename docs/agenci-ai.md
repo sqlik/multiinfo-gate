@@ -147,8 +147,8 @@ rozsyłki i kampanie całego klucza, także wysłane przez inne integracje i apl
 klucza. Opcja klucza **Tylko integracje** nie ogranicza agenta, ponieważ agent jest integracją, a każda
 jego wysyłka przechodzi przez jej limit części, ochronę przed burzą i dziennik.
 
-Od wersji 1.15 SMS z prefiksem grupy SMS należy do klucza, w ramach którego utworzono grupę. Agent
-widzi taki SMS wyłącznie wtedy, gdy integracja „Agent AI” korzysta z klucza grupy. Na innym kluczu
+Od wersji 1.15 SMS od uprawnionego nadawcy z prefiksem grupy SMS należy do klucza, w ramach którego
+utworzono grupę. Agent widzi taki SMS wyłącznie wtedy, gdy integracja „Agent AI” korzysta z klucza grupy. Na innym kluczu
 SMS nie występuje na liście odebranych ani w rozmowie, a agent nie przygotuje na niego odpowiedzi.
 Zasady przynależności przedstawia rozdział 5a.4 [Integracji z aplikacjami](integracje.md#5a4-przynaleznosc-sms-a-do-klucza-grupy).
 
@@ -531,8 +531,9 @@ Pracownik wskazuje grupę nazwą albo prefiksem, na przykład SERWIS. Grupę w t
 z systemu” agent odnajduje wyłącznie po nazwie, ponieważ prefiks takiej grupy chroni do niej
 dostęp. Opis tego trybu znajdziesz w rozdziale 5a.1 [Integracji z aplikacjami](integracje.md#5a1-trzy-tryby).
 
-Grupa w stanie „błąd konfiguracji”, na przykład bez prefiksu po aktualizacji do 1.15, pozostaje
-na liście grup połączenia i w widoku „Co mogę?”. Agent nie przygotuje jednak SMS-a do takiej grupy,
+Grupa, której prefiks nie spełnia zasad wersji 1.15, na przykład grupa bez prefiksu po aktualizacji,
+pozostaje na liście grup połączenia i w widoku „Co mogę?”. Panel pokazuje ją w stanie „błąd
+konfiguracji” razem z przyczyną. Agent nie przygotuje jednak SMS-a do takiej grupy,
 ponieważ bramka odpowiada odmową z przyczyną, na przykład „Grupa Dyżur IT nie działa: grupa bez
 prefiksu”. Prefiks grupy poprawia administrator bramki w panelu.
 
