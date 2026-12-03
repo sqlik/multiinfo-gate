@@ -65,8 +65,9 @@ export const origKey = (s: string): string => stripPhone(s).toLowerCase();
 export function parseOrigLines(raw: string): OrigLines {
   const origs: string[] = [];
   const seen = new Set<string>();
-  for (const line of raw.split(/\r?\n/).map((l) => l.trim())) {
+  for (const [index, line] of raw.split(/\r?\n/).map((l) => l.trim()).entries()) {
     if (line === '') continue;
+    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy nadpisów ma więcej niż ${MAX_LINE} znaków.` };
     if (!isValidOrig(line)) return { ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.` };
     const key = origKey(line);
     if (seen.has(key)) continue;

@@ -151,6 +151,7 @@ describe('sms_group w trybie system', () => {
   it('tryb system odrzuca krótki albo pusty prefiks i włączone potwierdzenie', () => {
     expect(() => parseConfig('sms_group', { ...system(), prefix: 'Alrt' })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), prefix: '' })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' })).toThrow();
     expect(() => parseConfig('sms_group', { ...system(), confirm: { enabled: true } })).toThrow();
   });
   it('odrzuca nadpis bez litery, dłuższy niż 11 znaków, ze znakiem sterującym i ponad 10 nadpisów', () => {

@@ -1,5 +1,5 @@
-import { GROUP_LIMITS, parseConfig, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
-import { memberLines, parseMemberLines } from '../integrations/group/members.ts';
+import { GROUP_LIMITS, parseConfig, prefixLength, type GroupMode, type SmsGroupConfig } from '../integrations/config.ts';
+import { memberLines, origLines, parseMemberLines, parseOrigLines } from '../integrations/group/members.ts';
 import type { ReceivedEvent } from '../integrations/pipeline.ts';
 import type { TemplateEngine } from '../integrations/templates.ts';
 import { normalizeRecipient } from '../text/phone.ts';
@@ -17,6 +17,10 @@ export interface GroupFormValues {
   conditionMode: 'builder' | 'liquid'; rules: RuleValues[]; conditionExpr: string;
   /** Listy jak w `memberLines`: jeden numer w wierszu, po numerze opcjonalna nazwa. */
   mode: GroupMode; senders: string; recipients: string; members: string;
+  /** Nadpisy trybu `system`, jeden w wierszu. */
+  origs: string;
+  /** Pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”: wymagane do zapisu w trybie `system`, nie trafia do konfiguracji. */
+  originAck: boolean;
   prefix: string;
   textMode: 'body' | 'sender_body' | 'liquid'; textTemplate: string;
   confirmEnabled: boolean;
@@ -43,8 +47,9 @@ export function groupFormValues(body: Body): GroupFormValues {
     conditionMode: s('conditionMode') === 'liquid' ? 'liquid' : 'builder',
     rules: paths.map((path, i) => ({ path: path.trim(), op: ops[i] ?? 'eq', value: ruleValues[i] ?? '' })).filter((r) => r.path !== ''),
     conditionExpr: first(body.conditionExpr),
-    mode: s('mode') === 'closed' ? 'closed' : 'lists',
+    mode: s('mode') === 'closed' ? 'closed' : s('mode') === 'system' ? 'system' : 'lists',
     senders: first(body.senders), recipients: first(body.recipients), members: first(body.members),
+    origs: first(body.origs), originAck: on(body.originAck),
     prefix: s('prefix'),
     textMode: textMode === 'liquid' ? 'liquid' : textMode === 'sender_body' ? 'sender_body' : 'body',
     textTemplate: first(body.textTemplate),
@@ -62,6 +67,8 @@ export function groupConfigToValues(config: SmsGroupConfig, base: GroupFormBase)
     rules: config.condition.mode === 'builder' ? config.condition.rules.map((r) => ({ path: r.path, op: r.op, value: r.value })) : [],
     conditionExpr: config.condition.mode === 'liquid' ? config.condition.expr : '',
     mode: config.mode, senders: memberLines(config.senders), recipients: memberLines(config.recipients), members: memberLines(config.members),
+    // Grupę w trybie `system` administrator zapisał już z potwierdzeniem ostrzeżenia, więc edycja pokazuje pole zaznaczone.
+    origs: origLines(config.origs), originAck: config.mode === 'system',
     prefix: config.prefix,
     textMode: config.text.mode, textTemplate: config.text.mode === 'liquid' ? config.text.template : '',
     confirmEnabled: config.confirm.enabled,
@@ -91,16 +98,25 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
   let senders: SmsGroupConfig['senders'] = [];
   let recipients: SmsGroupConfig['recipients'] = [];
   let members: SmsGroupConfig['members'] = [];
+  let origs: SmsGroupConfig['origs'] = [];
   if (v.mode === 'lists') {
     const parsedSenders = parseMemberLines(v.senders, countryCode);
     if (!parsedSenders.ok) return fail(parsedSenders.error);
     if (parsedSenders.members.length === 0) return fail('Podaj co najmniej jeden numer uprawniony do pisania.');
     if (parsedSenders.members.length > GROUP_LIMITS.senders) return fail(`Numery uprawnione do pisania: najwyżej ${GROUP_LIMITS.senders}.`);
+    senders = parsedSenders.members;
+  } else if (v.mode === 'system') {
+    const parsedOrigs = parseOrigLines(v.origs);
+    if (!parsedOrigs.ok) return fail(parsedOrigs.error);
+    if (parsedOrigs.origs.length === 0) return fail('Podaj co najmniej jeden nadpis uprawniony do pisania.');
+    if (parsedOrigs.origs.length > GROUP_LIMITS.origs) return fail(`Nadpisy uprawnione do pisania: najwyżej ${GROUP_LIMITS.origs}.`);
+    origs = parsedOrigs.origs;
+  }
+  if (v.mode !== 'closed') {
     const parsedRecipients = parseMemberLines(v.recipients, countryCode);
     if (!parsedRecipients.ok) return fail(parsedRecipients.error);
     if (parsedRecipients.members.length === 0) return fail('Podaj co najmniej jeden numer odbiorcy.');
     if (parsedRecipients.members.length > GROUP_LIMITS.recipients) return fail(`Numery odbiorców: najwyżej ${GROUP_LIMITS.recipients}.`);
-    senders = parsedSenders.members;
     recipients = parsedRecipients.members;
   } else {
     const parsedMembers = parseMemberLines(v.members, countryCode);
@@ -111,6 +127,12 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
   }
 
   if (/\s/.test(v.prefix) || v.prefix.length > GROUP_LIMITS.prefix) return fail(`Prefiks: jedno słowo bez spacji, do ${GROUP_LIMITS.prefix} znaków.`);
+  if (v.mode === 'system') {
+    if (prefixLength(v.prefix) < GROUP_LIMITS.systemPrefixMin) {
+      return fail(`W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);
+    }
+    if (!v.originAck) return fail('Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.');
+  }
 
   let text: SmsGroupConfig['text'];
   if (v.textMode === 'liquid') {
@@ -126,7 +148,9 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
   if (typeof maxParts === 'string') return fail(maxParts);
 
   let config: SmsGroupConfig = {
-    ...common, mode: v.mode, senders, recipients, members, origs: [], prefix: v.prefix, text, confirm: { enabled: v.confirmEnabled }, maxParts, overflow: v.overflow,
+    ...common, mode: v.mode, senders, recipients, members, origs, prefix: v.prefix, text,
+    // Na nadpis nie można odpowiedzieć: pole ukryte w trybie `system` może przyjść zaznaczone z przeglądarki.
+    confirm: { enabled: v.mode === 'system' ? false : v.confirmEnabled }, maxParts, overflow: v.overflow,
   };
   // Schemat zod jako siatka bezpieczeństwa: to, co przeszło wyżej, ma przejść i tu.
   try {
@@ -144,12 +168,12 @@ export function groupNeedsAdvanced(config: SmsGroupConfig): boolean {
 }
 
 /**
- * Próbka do „Sprawdź”: numer z pola albo pierwszy nadawca lub członek; treść z pola albo
+ * Próbka do „Sprawdź”: numer z pola albo pierwszy nadawca, członek lub nadpis; treść z pola albo
  * `<prefiks> Awaria pompy w hali B, proszę o kontakt`. Numer z pola przechodzi przez normalizację, żeby `+48 601…` pasowało do listy;
  * zapis niedający się znormalizować zostaje surowy, jak nadawca alfanumeryczny u odbiornika.
  */
 export function groupSampleEvent(v: GroupFormValues, config: SmsGroupConfig, now: Date, countryCode = '48'): ReceivedEvent {
-  const firstPhone = (config.mode === 'closed' ? config.members : config.senders)[0]?.phone ?? '';
+  const firstPhone = config.mode === 'system' ? config.origs[0] ?? '' : (config.mode === 'closed' ? config.members : config.senders)[0]?.phone ?? '';
   let from = firstPhone;
   if (v.sampleFrom !== '') {
     try {

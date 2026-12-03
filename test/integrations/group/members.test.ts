@@ -72,6 +72,9 @@ describe('nadpisy', () => {
   it.each(['8080', 'Dyspozytor12', 'Fir\u0007ma'])('parseOrigLines odrzuca %j zdaniem z nadpisem', (line) => {
     expect(parseOrigLines(`Firma\n${line}`)).toEqual({ ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.` });
   });
+  it('parseOrigLines nie powtarza w komunikacie wiersza dłuższego niż 200 znaków', () => {
+    expect(parseOrigLines(`Firma\n${'x'.repeat(5000)}`)).toEqual({ ok: false, error: 'Wiersz 2 listy nadpisów ma więcej niż 200 znaków.' });
+  });
   it('origLines zapisuje jeden nadpis w wierszu', () => {
     expect(origLines(['Firma X', 'infoSMS'])).toBe('Firma X\ninfoSMS');
   });

@@ -78,6 +78,53 @@ describe('groupConfigToValues i próbka', () => {
   });
 });
 
+describe('tryb „Nadawca z systemu”', () => {
+  const sysBase = { ...base, mode: 'system', origs: 'Firma X', prefix: 'Alert', originAck: 'on' };
+  const baseValues = { name: 'Alarmy serwerowni', apiKeyId: '1', serviceId: '', orig: '', enabled: true, preset: 'sms-grupa', storePayloads: false };
+  it.each([
+    [{ origs: '' }, 'Podaj co najmniej jeden nadpis uprawniony do pisania.'],
+    [{ origs: '8080' }, 'Nadpis „8080” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.'],
+    [{ origs: Array.from({ length: 11 }, (_, i) => `Firma${i}`).join('\n') }, 'Nadpisy uprawnione do pisania: najwyżej 10.'],
+    [{ prefix: '' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
+    [{ prefix: 'Alrt' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
+    [{ prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
+    [{ prefix: 'dla serwisu' }, 'Prefiks: jedno słowo bez spacji, do 20 znaków.'],
+    [{ originAck: '' }, 'Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.'],
+    [{ recipients: '' }, 'Podaj co najmniej jeden numer odbiorcy.'],
+  ])('błąd %o', (over, error) => expect(groupFormToConfig(groupFormValues({ ...sysBase, ...over }), '48', engine)).toEqual({ ok: false, error }));
+  it('zapis: nadpisy, odbiorcy, puste listy drugiego trybu i potwierdzenie wyłączone mimo zaznaczonego pola', () => {
+    const out = groupFormToConfig(groupFormValues({ ...sysBase, confirmEnabled: 'on', senders: '601 000 001 Ania', members: '601000005\n601000006' }), '48', engine);
+    expect(out).toMatchObject({ ok: true, config: {
+      mode: 'system', origs: ['Firma X'], senders: [], members: [], prefix: 'Alert', confirm: { enabled: false },
+      recipients: [{ phone: '48601000002', name: '' }, { phone: '48601000003', name: '' }],
+    } });
+  });
+  it('powtórzony nadpis zapisuje się raz', () => {
+    const out = groupFormToConfig(groupFormValues({ ...sysBase, origs: 'Firma X\nFIRMAX\ninfoSMS' }), '48', engine);
+    expect(out).toMatchObject({ ok: true, config: { origs: ['Firma X', 'infoSMS'] } });
+  });
+  it('tryb lists i closed zapisują pustą listę nadpisów', () => {
+    expect(groupFormToConfig(groupFormValues({ ...base, origs: 'Firma X' }), '48', engine)).toMatchObject({ ok: true, config: { mode: 'lists', origs: [] } });
+    expect(groupFormToConfig(groupFormValues({ ...base, mode: 'closed', members: '601000005\n601000006', origs: 'Firma X' }), '48', engine)).toMatchObject({ ok: true, config: { mode: 'closed', origs: [] } });
+  });
+  it('wartości wracają do formularza: tryb, nadpisy i zaznaczone pole potwierdzenia ostrzeżenia', () => {
+    expect(groupFormValues(sysBase)).toMatchObject({ mode: 'system', origs: 'Firma X', originAck: true });
+    const config = (groupFormToConfig(groupFormValues({ ...sysBase, origs: 'Firma X\ninfoSMS' }), '48', engine) as { config: SmsGroupConfig }).config;
+    expect(groupConfigToValues(config, baseValues)).toMatchObject({ mode: 'system', origs: 'Firma X\ninfoSMS', originAck: true, senders: '' });
+    expect(groupConfigToValues(defaultSmsGroupConfig(), baseValues)).toMatchObject({ mode: 'lists', origs: '', originAck: false });
+  });
+  it('konfiguracja trybu system przechodzi w obie strony bez strat', () => {
+    const config = (groupFormToConfig(groupFormValues(sysBase), '48', engine) as { config: SmsGroupConfig }).config;
+    expect(groupFormToConfig(groupConfigToValues(config, baseValues), '48', engine)).toEqual({ ok: true, config });
+  });
+  it('próbka: pierwszy nadpis z listy i prefiks, a nadpis z pola próbki bez zmian', () => {
+    const config = (groupFormToConfig(groupFormValues(sysBase), '48', engine) as { config: SmsGroupConfig }).config;
+    const v = groupConfigToValues(config, baseValues);
+    expect(groupSampleEvent(v, config, NOW)).toMatchObject({ from: 'Firma X', text: 'Alert Awaria pompy w hali B, proszę o kontakt' });
+    expect(groupSampleEvent({ ...v, sampleFrom: 'infoSMS' }, config, NOW).from).toBe('infoSMS');
+  });
+});
+
 describe('groupNeedsAdvanced', () => {
   it('Liquid albo warunek; limit części i nadmiar są w trybie prostym', () => {
     const d = defaultSmsGroupConfig();
