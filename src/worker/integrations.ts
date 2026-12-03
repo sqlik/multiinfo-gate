@@ -94,7 +94,7 @@ export function previewOutbound(engine: TemplateEngine, config: OutboundConfig, 
 /** Powód wpisu w dzienniku integracji, której konfiguracja nie przechodzi sprawdzenia. */
 export const BROKEN_CONFIG_REASON = 'konfiguracja nie przechodzi sprawdzenia';
 /** Bez konfiguracji nie ma własnego limitu dziennika, dlatego obowiązuje domyślny limit nowej integracji. */
-const BROKEN_LOG_LIMIT = 200;
+export const BROKEN_LOG_LIMIT = 200;
 /**
  * Klucz powiadomienia powtarzalnego (zła konfiguracja, SMS bez prefiksu): kolejka przyjmuje jeden wpis na klucz,
  * więc zalew daje najwyżej jedno powiadomienie na integrację w godzinie. Limit reguły „Błąd integracji” jest

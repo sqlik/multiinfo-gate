@@ -154,7 +154,7 @@ function brokenRow(v: BrokenView): string {
 }
 
 /** Szczegóły integracji, której konfiguracja nie przechodzi sprawdzenia: wyjaśnienie, wyłączenie i usunięcie, bez edycji. */
-export function brokenIntegrationPage(v: BrokenView, pendingPackages: number): string {
+export function brokenIntegrationPage(v: BrokenView, pendingPackages: number, events: IntegrationEventRow[]): string {
   const b = v.broken;
   const toggle = b.enabled === 1
     ? `<form method="post" action="/integracje/${esc(b.id)}/wylacz" style="display: inline;"><button class="btn btn-s" type="submit">Wyłącz</button></form>`
@@ -174,6 +174,7 @@ export function brokenIntegrationPage(v: BrokenView, pendingPackages: number): s
   </div>
   <div class="scroll">
     <div class="warn">${esc(BROKEN_WARNING)}</div>
+    ${logPanel(b, events.map((row) => ({ row, retryable: false })), '', false)}
   </div>`;
 }
 
@@ -1052,10 +1053,13 @@ function relatedCell(e: IntegrationEventRow): string {
   return links.length === 0 ? '<span class="dim">-</span>' : links.join('<br>');
 }
 
-function eventRow(row: IntegrationRow, d: DetailEvent): string {
+/** Integracja, do której należy dziennik: zwykła albo taka, której konfiguracja nie przechodzi sprawdzenia. */
+type LogOwner = Pick<IntegrationRow, 'id' | 'kind'>;
+
+function eventRow(row: LogOwner, d: DetailEvent, withSample: boolean): string {
   const e = d.row;
   // Integracje z Power Automate i agenta nie korzystają z próbki: treść buduje przepływ albo agent, a nie szablon bramki.
-  const sample = row.kind === 'power_automate' || row.kind === 'agent' ? '' : `<a href="/integracje/${esc(row.id)}/edytuj?probka=${esc(e.id)}">Użyj jako próbki</a>`;
+  const sample = !withSample || row.kind === 'power_automate' || row.kind === 'agent' ? '' : `<a href="/integracje/${esc(row.id)}/edytuj?probka=${esc(e.id)}">Użyj jako próbki</a>`;
   const payload = e.payload === null ? '' : `<details style="margin-top: 4px;">
         <summary class="dim" style="cursor: pointer; font-size: 11.5px;">ładunek${e.response === null ? '' : ' i odpowiedź'}</summary>
         <pre class="m" style="white-space: pre-wrap; margin: 6px 0; font-size: 11.5px;">${esc(e.payload)}</pre>
@@ -1107,6 +1111,29 @@ function pendingNotice(n: number): string {
   return ` Bramka anuluje też ${plural(n, 'rozsyłkę tej integracji, która czeka', 'rozsyłki tej integracji, które czekają', 'rozsyłek tej integracji, które czekają')} na przekazanie do Multiinfo.`;
 }
 
+/** Panel dziennika integracji; `withSample` dodaje do ładunku odnośnik „Użyj jako próbki”, który prowadzi do edycji. */
+function logPanel(row: LogOwner, events: DetailEvent[], note: string, withSample: boolean): string {
+  const rows = events.length === 0
+    ? `<tr><td class="dim" colspan="6">${row.kind === 'agent' ? 'Dziennik jest pusty. Agent nie wykonał jeszcze żadnej wysyłki.'
+      : `Dziennik jest pusty. Integracja nie otrzymała jeszcze żadnego ${row.kind === 'power_automate' ? 'wywołania' : 'zdarzenia'}.`}</td></tr>`
+    : events.map((e) => eventRow(row, e, withSample)).join('');
+  return `<div class="panel">
+      <div class="panel-h"><div class="lab">Dziennik</div>${note === '' ? '' : `
+        <div class="m dim">${esc(note)}</div>`}</div>
+      <table style="table-layout: fixed;">
+        <tr>
+          <th class="nw" style="width: 134px;">Czas</th>
+          <th style="width: 120px;">Wynik</th>
+          <th>Powód</th>
+          <th style="width: 180px;">Powiązanie</th>
+          <th style="width: 130px;">${row.kind === 'mail_in' || row.kind === 'sms_group' || row.kind === 'power_automate' || row.kind === 'agent' ? 'Nadawca' : 'Adres źródłowy'}</th>
+          <th style="width: 76px;"></th>
+        </tr>
+        ${rows}
+      </table>
+    </div>`;
+}
+
 export function integrationDetailPage(d: IntegrationDetail): string {
   const { row } = d.view;
   const toggle = row.enabled === 1
@@ -1117,10 +1144,6 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     ? 'Dziennik i wszystkie połączenia pracowników zostaną usunięte razem z nią, a aplikacje AI utracą dostęp do bramki.'
     : 'Dziennik zostanie usunięty razem z nią, a adres wejściowy przestanie działać.'}${pendingNotice(d.pendingPackages ?? 0)}" data-confirm-ok="Usuń">
       <button class="btn btn-s" type="submit">Usuń</button></form>`;
-  const events = d.events.length === 0
-    ? `<tr><td class="dim" colspan="6">${row.kind === 'agent' ? 'Dziennik jest pusty. Agent nie wykonał jeszcze żadnej wysyłki.'
-      : `Dziennik jest pusty. Integracja nie otrzymała jeszcze żadnego ${row.kind === 'power_automate' ? 'wywołania' : 'zdarzenia'}.`}</td></tr>`
-    : d.events.map((e) => eventRow(row, e)).join('');
   const copy = `<form method="post" action="/integracje/${esc(row.id)}/kopiuj" style="display: inline;"><button class="btn btn-s" type="submit">Utwórz kopię</button></form>`;
   const mailbox = row.kind === 'mail_in' ? mailboxPanel(d.view) : '';
   return `<div class="head">
@@ -1146,21 +1169,7 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     </div>
     ${row.kind === 'power_automate' ? powerAutomatePanel(d.apiUrl, `/integracje/${row.id}`) : ''}
     ${row.kind === 'agent' ? connectionsSection(d.connections ?? [], row, d.view.now) : ''}
-    <div class="panel">
-      <div class="panel-h"><div class="lab">Dziennik</div>
-        <div class="m dim">${row.storePayloads === 1 ? 'ładunki przechowywane 7 dni' : 'Ładunki nieprzechowywane. Przechowywanie można włączyć w edycji na czas konfiguracji.'}</div></div>
-      <table style="table-layout: fixed;">
-        <tr>
-          <th class="nw" style="width: 134px;">Czas</th>
-          <th style="width: 120px;">Wynik</th>
-          <th>Powód</th>
-          <th style="width: 180px;">Powiązanie</th>
-          <th style="width: 130px;">${row.kind === 'mail_in' || row.kind === 'sms_group' || row.kind === 'power_automate' || row.kind === 'agent' ? 'Nadawca' : 'Adres źródłowy'}</th>
-          <th style="width: 76px;"></th>
-        </tr>
-        ${events}
-      </table>
-    </div>
+    ${logPanel(row, d.events, row.storePayloads === 1 ? 'ładunki przechowywane 7 dni' : 'Ładunki nieprzechowywane. Przechowywanie można włączyć w edycji na czas konfiguracji.', true)}
     ${row.kind === 'agent' ? gatewayAddressPanel(d.apiUrl, `/integracje/${row.id}`) : ''}
   </div>`;
 }

@@ -24,7 +24,7 @@ import { PRIVATE_MAIL_MESSAGE, PRIVATE_TARGET_MESSAGE, hostTarget, systemResolve
 import { guardedConnect, type MailboxAuth } from '../../integrations/mail/client.ts';
 import { imapTarget, m365MailboxAuth } from '../../m365/mailbox.ts';
 import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
-import { buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
+import { BROKEN_LOG_LIMIT, buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
 import { formToConfig, formValues, type ExistingSecrets } from '../integration-form.ts';
 import { detectSimple, hasSimple, simpleDefaults, simpleLabels, simpleToValues, simpleValuesFromBody, type SimpleValues } from '../simple-form.ts';
 import { modeSwitch, simpleFormPage } from '../views/integration-simple.ts';
@@ -764,7 +764,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
       reply.type('text/html; charset=utf-8');
       return render.page(request, {
         title: broken.name, active: 'integracje',
-        body: brokenIntegrationPage(brokenViewOf(broken), deps.packages.pendingOfIntegration(broken.id).length),
+        body: brokenIntegrationPage(brokenViewOf(broken), deps.packages.pendingOfIntegration(broken.id).length,
+          deps.integrationEvents.list(broken.id, BROKEN_LOG_LIMIT)),
       });
     }
     const row = rowOr404(request.params.id, reply);

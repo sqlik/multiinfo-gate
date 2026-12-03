@@ -53,6 +53,19 @@ describe('integracja z konfiguracją, która nie przechodzi sprawdzenia', () => 
     expect((await post(`/integracje/${bad}/kopiuj`)).statusCode).toBe(404);
   });
 
+  it('szczegóły pokazują dziennik z wpisami o konfiguracji, która nie przechodzi sprawdzenia, bez próbki i ponowienia', async () => {
+    expect((await get(`/integracje/${bad}`)).body).toContain('Dziennik jest pusty.');
+    h.integrationEvents.record({ integrationId: bad, at: NOW, result: 'error', reason: 'konfiguracja nie przechodzi sprawdzenia', inboundId: 'in_7f3a', payload: '{"from":"Dyspozytor"}', logLimit: 200 });
+    const res = await get(`/integracje/${bad}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('<div class="lab">Dziennik</div>');
+    expect(res.body).toContain('konfiguracja nie przechodzi sprawdzenia');
+    expect(res.body).toContain('in_7f3a');
+    expect(res.body).not.toContain('Dziennik jest pusty.');
+    expect(res.body).not.toContain('Użyj jako próbki');
+    expect(res.body).not.toContain('/ponow');
+  });
+
   it('wyłączenie działa, a szczegóły nie pokazują już przycisku wyłączenia', async () => {
     const res = await post(`/integracje/${bad}/wylacz`);
     expect(res.statusCode).toBe(302);
