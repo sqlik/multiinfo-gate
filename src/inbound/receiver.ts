@@ -15,8 +15,8 @@ import { normalizeSender } from '../text/phone.ts';
 import { warsawCompactToIso } from '../time/warsaw.ts';
 import type { ClientPool } from '../worker/clients.ts';
 import { pauseForCertificate } from '../worker/certificate.ts';
-import { emitIntegrations, notePrefixProblems, type IntegrationEmitDeps } from '../worker/integrations.ts';
-import { claimInbound, prefixHits } from '../integrations/group/owner.ts';
+import { emitIntegrations, notePrefixProblems, noteShadowedGroups, type IntegrationEmitDeps } from '../worker/integrations.ts';
+import { claimInbound, prefixHits, shadowedGroups } from '../integrations/group/owner.ts';
 import { emitWebhook } from '../worker/webhook.ts';
 
 export interface ReceiverDeps {
@@ -359,12 +359,17 @@ export class Receiver {
       }
       // Klucz może być i subskrybentem, i mieć integracje - obie dostawy są niezależne, to zamierzone.
       if (this.deps.integrations && this.deps.integrationEmit) {
+        // Druga grupa z tym samym prefiksem (zmiana bazy z pominięciem panelu) nie rozsyła SMS-a grupy-właściciela.
+        const shadowed = claim === null ? [] : shadowedGroups(groups, ownerEvent, claim.groupId);
+        const skipGroupIds = new Set(shadowed.map((g) => g.id));
         for (const keyId of this.deps.integrations.inboundListenerKeyIds(target.accountId, target.serviceId, now)) {
-          if (forKey(keyId)) emitIntegrations(this.deps.integrationEmit, keyId, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent });
+          if (forKey(keyId)) emitIntegrations(this.deps.integrationEmit, keyId, 'message.received', payload, now, { inboundId: id, scrubAfter: !keepContent, skipGroupIds });
         }
         // Jedyny wyjątek od rozdziału: grupa z problemem prefiksu dowolnego klucza zapisuje wpis o SMS-ie,
         // który trafiłby do niej przed 1.15, także gdy SMS należy do innego klucza.
         notePrefixProblems(this.deps.integrationEmit, prefixHits(groups, ownerEvent), payload, now);
+        const owner = claim === null ? undefined : groups.find((g) => g.id === claim.groupId);
+        if (owner) noteShadowedGroups(this.deps.integrationEmit, shadowed, owner, payload, now);
       }
       this.deps.services.markReceived(target, now);
       // Numer nadawcy to identyfikator, nie treść - treść do dziennika nie trafia.

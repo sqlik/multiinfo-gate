@@ -227,6 +227,9 @@ export class IntegrationsRepo {
    * Włączone grupy SMS kluczy konta, które nasłuchują usługi: czynny klucz z dostępem do usługi, wybrana usługa
    * grupy pusta albo równa (ten sam warunek co `RECEIVED_LISTENER_SQL`). Bez grup, których konfiguracja nie
    * przechodzi sprawdzenia, ale razem z grupami z problemem prefiksu: odbiornik zapisuje im wpis w dzienniku.
+   * Kolejność pierwszeństwa jak w `reservingGroups`: każda z tych grup jest zdolna do działania, dlatego decyduje
+   * data utworzenia, a potem identyfikator. Gdy zmiana bazy z pominięciem panelu da dwie grupy z tym samym
+   * prefiksem, SMS należy do tej samej grupy, której start zostawi prefiks.
    */
   groupsListening(accountId: number, serviceId: string, now: Date): GroupRow[] {
     const raws = this.db.prepare(
@@ -235,7 +238,7 @@ export class IntegrationsRepo {
          JOIN api_key_services s ON s.api_key_id = k.id AND s.service_id = ?
         WHERE k.account_id = ? AND i.kind = 'sms_group' AND ${RECEIVED_LISTENER_SQL}
           AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)
-        ORDER BY i.id`,
+        ORDER BY i.created_at, i.id`,
     ).all(serviceId, accountId, now.toISOString()) as Raw[];
     return rowsOf(raws).filter(isSmsGroup);
   }

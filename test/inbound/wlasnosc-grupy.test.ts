@@ -180,6 +180,26 @@ describe('grupy z problemem prefiksu', () => {
     expect(notified.map((n) => n[2])).toEqual(['Alarmy zapasowe: prefiks zwolniony przez inną grupę']);
   });
 
+  it('10. dwie grupy jednego klucza z tym samym prefiksem bez znacznika (zmiana bazy z pominięciem panelu): rozsyła wyłącznie starsza', async () => {
+    expect(integrations.markPrefixDuplicates(NOW)).toEqual([]);
+    const kopia = groupOn(monitoring, 'Alarmy kopia', { mode: 'system', origs: ['Serwis-Net'], prefix: 'KOD7319', recipients: [{ phone: '48601000013', name: '' }] },
+      { createdAt: new Date(NOW.getTime() + 1000) });
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row).toMatchObject({ ownerKeyId: monitoring, groupId: alarmy });
+    expect(sentCount()).toBe(2);
+    expect(log(kopia)).toEqual([['error', 'prefiks używany przez grupę Alarmy serwerowni']]);
+    expect(notified.map((n) => n[2])).toEqual(['Alarmy kopia: prefiks używany przez grupę Alarmy serwerowni']);
+  });
+
+  it('11. dwie grupy dwóch kluczy bez znacznika: właściciela wybiera to samo pierwszeństwo, które zastosuje start', async () => {
+    const starsza = groupOn(crm, 'Alarmy CRM', { mode: 'system', origs: ['Serwis-Net'], prefix: 'KOD7319' }, { createdAt: new Date(NOW.getTime() - 86_400_000) });
+    expect(starsza).toBeGreaterThan(alarmy);
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row).toMatchObject({ ownerKeyId: crm, groupId: starsza });
+    expect(log(alarmy)).toEqual([['error', 'prefiks używany przez grupę Alarmy CRM']]);
+    expect(integrations.markPrefixDuplicates(NOW)).toEqual([{ id: alarmy, holderId: starsza }]);
+  });
+
   it('9. grupa na odwołanym kluczu nie zatrzymuje po starcie działającej grupy z tym samym prefiksem', async () => {
     const oldKey = deps.apiKeys.insert(keyInput(accountId, { name: 'Monitoring 2025', keyPrefix: 'mon0', webhookUrl: null, inboundSubscribed: 0 }));
     const stara = groupOn(oldKey, 'Alarmy serwerowni 2025', { mode: 'system', origs: ['Serwis-Net'], prefix: 'kod7319' }, { createdAt: new Date('2025-06-01T08:00:00Z') });

@@ -28,6 +28,15 @@ export function claimInbound(groups: SmsGroupIntegration[], event: OwnerEvent): 
 }
 
 /**
+ * Grupy bez problemu prefiksu, które poza grupą-właścicielem także przyjęłyby SMS. Przy prefiksie unikalnym nie ma
+ * takich grup; powstają wyłącznie po zmianie bazy z pominięciem panelu, do najbliższego startu bramki, który oznacza
+ * je jako duplikaty. Taka grupa nie rozsyła SMS-a i zapisuje wpis z nazwą grupy-właściciela.
+ */
+export function shadowedGroups(groups: SmsGroupIntegration[], event: OwnerEvent, ownerGroupId: number): SmsGroupIntegration[] {
+  return groups.filter((g) => g.id !== ownerGroupId && claimInbound([g], event) !== null);
+}
+
+/**
  * Grupy z problemem prefiksu, do których SMS trafiłby przed 1.15: uprawniony nadawca i początek treści zgodny
  * z dotychczasowym prefiksem, a przy pustym prefiksie każda niepusta treść. Tylko te SMS-y zostawiają wpis
  * w dzienniku grupy, dlatego odpowiedzi klientów ani SMS-y innych grup go nie wypełniają.
