@@ -33,7 +33,7 @@ export function parseMemberLines(raw: string, countryCode: string): MemberLines 
   const lines = raw.split(/\r?\n/).map((l) => l.trim());
   for (const [index, line] of lines.entries()) {
     if (line === '') continue;
-    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy numerów ma więcej niż ${MAX_LINE} znaków.` };
+    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy numerów liczy więcej niż ${MAX_LINE} znaków.` };
     const [rawPhone, name] = splitLine(line);
     let phone: string;
     try {
@@ -42,7 +42,7 @@ export function parseMemberLines(raw: string, countryCode: string): MemberLines 
       const reason = e instanceof InvalidPhoneError && e.reason ? `: ${e.reason}` : '';
       return { ok: false, error: `Numer „${line}” jest nieprawidłowy${reason}.` };
     }
-    if (name.length > GROUP_LIMITS.name) return { ok: false, error: `Nazwa przy numerze ${phone} ma więcej niż ${GROUP_LIMITS.name} znaków.` };
+    if (name.length > GROUP_LIMITS.name) return { ok: false, error: `Nazwa przy numerze ${phone} liczy więcej niż ${GROUP_LIMITS.name} znaków.` };
     if (seen.has(phone)) continue;
     seen.add(phone);
     members.push({ phone, name });

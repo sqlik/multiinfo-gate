@@ -14,7 +14,7 @@ export interface GroupFormOptions {
 }
 
 const hint = (text: string) => `<div class="hint">${esc(text)}</div>`;
-const MEMBER_HINT = 'Jeden numer w wierszu, po numerze opcjonalna nazwa, np. 601 000 001 Anna Nowak';
+const MEMBER_HINT = 'Jeden numer w wierszu, po numerze opcjonalna nazwa, na przykład 601 000 001 Anna Nowak';
 /** Nazwy trybów grupy w formularzu i w dzienniku zdarzeń panelu. */
 export const GROUP_MODE_LABELS: Record<GroupMode, string> = { lists: 'Osobne listy', closed: 'Grupa zamknięta', system: 'Nadawca z systemu' };
 
@@ -30,7 +30,7 @@ function modeSwitch(ctx: FormContext, mode: 'prosty' | 'zaawansowany'): string {
       <a href="${esc(`${base}${join}tryb=zaawansowany`)}"${mode === 'zaawansowany' ? ' class="on"' : ''}>Zaawansowany</a>
     </div>
     <span class="dim" style="font-size: 12px;">${mode === 'prosty'
-      ? 'Listy numerów, prefiks, treść, limit części i potwierdzenie. Tryb zaawansowany udostępnia warunek, szablon Liquid i ochronę przed burzą.'
+      ? 'Listy numerów albo nadpisów, prefiks, treść, limit części i potwierdzenie. Tryb zaawansowany udostępnia warunek, szablon Liquid i ochronę przed burzą.'
       : 'Warunek, szablon Liquid, ochrona przed burzą, dziennik i próbka.'}</span>
   </div>`;
 }
@@ -91,7 +91,7 @@ function sectionPrefix(v: GroupFormValues): string {
       <label for="prefix">Słowo wybierające grupę</label>
       <input id="prefix" name="prefix" value="${esc(v.prefix)}" placeholder="serwis" maxlength="20" style="max-width: 240px;">
       <div data-show="mode!=system">${hint('Słowo na początku SMS-a, które wybiera tę grupę. Wielkość liter bez znaczenia, po słowie spacja albo dwukropek. Puste pole oznacza każdy SMS od uprawnionego numeru.')}</div>
-      <div data-show="mode=system">${hint(`Prefiks jest w tym trybie obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków. Działa jak hasło, dlatego wybierz słowo trudne do odgadnięcia, na przykład kod7319. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.`)}</div>
+      <div data-show="mode=system">${hint(`Prefiks jest w tym trybie obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków. Działa jak hasło, dlatego wybierz słowo z liter i cyfr, którego nie używasz nigdzie indziej. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.`)}</div>
     </div>
   </details>`;
 }
@@ -130,7 +130,7 @@ function sectionConfirm(v: GroupFormValues): string {
     <div data-show="mode!=system">
       <div class="field">
         ${checkbox('confirmEnabled', v.confirmEnabled, 'Odsyłaj nadawcy potwierdzenie z liczbą odbiorców')}
-        ${hint('Potwierdzenie jest zwykłą wiadomością konta i kosztuje jak każda. Idzie wyłącznie do numeru z listy, po rozesłaniu albo po odrzuceniu z powodu długości. SMS pominięty zostaje bez odpowiedzi.')}
+        ${hint('Potwierdzenie jest zwykłą wiadomością konta i kosztuje jak każda. Trafia wyłącznie do numeru z listy, po rozesłaniu albo po odrzuceniu z powodu długości. SMS pominięty zostaje bez odpowiedzi.')}
       </div>
     </div>
     <div data-show="mode=system"><div class="field">${hint(SYSTEM_CONFIRM_NOTE)}</div></div>
@@ -155,7 +155,7 @@ function sectionWhen(v: GroupFormValues): string {
     <div class="field">
       <label>Reguły</label>
       ${ruleRows(v.rules, 'pole, np. body albo sender')}
-      ${hint('Bez reguł każdy SMS od uprawnionego numeru z prefiksem jest rozsyłany. Wszystkie reguły muszą być spełnione. Pola: body, prefix, sender, sender_name, from, text.')}
+      ${hint('Bez reguł bramka rozsyła każdy SMS od uprawnionego nadawcy z prefiksem. Wszystkie reguły muszą być spełnione. Pola: body, prefix, sender, sender_name, from, text.')}
     </div>
     <div class="field">
       <label for="conditionExpr">Wyrażenie</label>
@@ -175,7 +175,7 @@ function sectionSample(v: GroupFormValues): string {
     <div class="field">
       <label for="sampleText">Treść SMS-a</label>
       ${textarea('sampleText', v.sampleText, 2, ' placeholder="serwis Awaria pompy w hali B, proszę o kontakt"')}
-      ${hint('Przycisk „Sprawdź” pokazuje, czy nadawca jest na liście, czy prefiks pasuje, kto otrzyma SMS i jak będzie wyglądał. Niczego nie wysyła ani nie zapisuje. Puste pola oznaczają pierwszy numer z listy i przykładową treść z prefiksem.')}
+      ${hint('Przycisk „Sprawdź” pokazuje, czy nadawca jest na liście, czy prefiks pasuje, kto otrzyma SMS i jak będzie wyglądał. Niczego nie wysyła ani nie zapisuje. Puste pola oznaczają pierwszy numer albo nadpis z listy i przykładową treść z prefiksem.')}
     </div>
   </details>`;
 }

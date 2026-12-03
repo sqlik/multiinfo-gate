@@ -30,7 +30,7 @@ describe('parseMemberLines', () => {
   });
   it('wiersz dłuższy niż 200 znaków to błąd z numerem wiersza', () => {
     expect(parseMemberLines(`601000001 Ania\n601000002 ${'a'.repeat(30)}${' '.repeat(170)}x`, '48'))
-      .toEqual({ ok: false, error: 'Wiersz 2 listy numerów ma więcej niż 200 znaków.' });
+      .toEqual({ ok: false, error: 'Wiersz 2 listy numerów liczy więcej niż 200 znaków.' });
   });
   it('numer z nawiasami, kropkami i plusem, a nazwa od pierwszej litery', () => {
     expect(parseMemberLines('+48 (601) 000.001 Jan Kowalski', '48')).toEqual({ ok: true, members: [{ phone: '48601000001', name: 'Jan Kowalski' }] });

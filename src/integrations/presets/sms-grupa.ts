@@ -10,7 +10,7 @@ export const smsGrupa: Preset = {
   smsGroup: {},
   warning: 'Każdy odbiorca otrzymuje osobną wiadomość. Jeden SMS do grupy 20 numerów oznacza 20 wiadomości na koncie.',
   sampleSource: 'Przepływ własny bramki, 2026-10-30',
-  guide: `Pisać mogą wyłącznie numery albo nadpisy z listy uprawnionych, a w grupie zamkniętej członkowie grupy. SMS od innego nadawcy zostaje bez odpowiedzi i bez wysyłki, a jest widoczny wyłącznie w dzienniku integracji.
+  guide: `Pisać mogą wyłącznie numery albo nadpisy z listy uprawnionych, a w grupie zamkniętej członkowie grupy. SMS od innego nadawcy zostaje bez odpowiedzi i bez wysyłki. Dziennik integracji odnotowuje go jako pominięty.
 
 W trybie „Nadawca z systemu” pisze aplikacja, która wysyła SMS z nadpisem, na przykład przez Twilio. Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków. Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie można odpowiedzieć.
 

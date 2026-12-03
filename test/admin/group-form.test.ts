@@ -37,7 +37,7 @@ describe('groupFormToConfig', () => {
     expect(recipients).toBe('48601000011 Marek Kowalski\n48601000012\n48601000013 Jan Wiśniewski');
   });
   it('osobne listy: nazwa odbiorcy dłuższa niż 40 znaków zatrzymuje zapis', () => {
-    expect(groupFormToConfig(groupFormValues({ ...base, recipients: `601000011 ${'x'.repeat(41)}` }), '48', engine)).toEqual({ ok: false, error: 'Nazwa przy numerze 48601000011 ma więcej niż 40 znaków.' });
+    expect(groupFormToConfig(groupFormValues({ ...base, recipients: `601000011 ${'x'.repeat(41)}` }), '48', engine)).toEqual({ ok: false, error: 'Nazwa przy numerze 48601000011 liczy więcej niż 40 znaków.' });
   });
   it('grupa zamknięta: członkowie, listy trybu lists puste; potwierdzenie z pola wyboru', () => {
     const out = groupFormToConfig(groupFormValues({ ...base, mode: 'closed', members: '601000001 Ania\n601000002 Basia', confirmEnabled: 'on' }), '48', engine);
