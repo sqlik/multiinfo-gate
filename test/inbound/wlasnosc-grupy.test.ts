@@ -18,6 +18,7 @@ let db: ReturnType<typeof buildReceiverDeps>['db'];
 let deps: ReceiverDeps;
 let accountId: number;
 let getSms: ReturnType<typeof buildReceiverDeps>['getSms'];
+let confirmSms: ReturnType<typeof buildReceiverDeps>['confirmSms'];
 let integrations: IntegrationsRepo;
 let events: IntegrationEventsRepo;
 let notified: Array<Parameters<AdminNotifier['notify']>>;
@@ -33,7 +34,7 @@ const groupOn = (apiKeyId: number, name: string, config: Partial<SmsGroupConfig>
 });
 
 beforeEach(() => {
-  ({ db, deps, accountId, getSms } = buildReceiverDeps());
+  ({ db, deps, accountId, getSms, confirmSms } = buildReceiverDeps());
   monitoring = deps.apiKeys.insert(keyInput(accountId, { name: 'Monitoring', keyPrefix: 'mon', webhookUrl: 'https://monitoring.example/hook' }));
   crm = deps.apiKeys.insert(keyInput(accountId, { name: 'CRM', keyPrefix: 'crm', webhookUrl: 'https://crm.example/hook' }));
   const mk = randomBytes(32);
@@ -209,5 +210,70 @@ describe('grupy z problemem prefiksu', () => {
     expect(row.ownerKeyId).toBe(monitoring);
     expect(deliveries(row.id)).toEqual([[monitoring, null]]);
     expect(sentCount()).toBe(2);
+  });
+});
+
+describe('kandydaci na właściciela SMS-a', () => {
+  it('grupa wyłączona nie przejmuje SMS-a z jej prefiksem, więc otrzymują go oba klucze', async () => {
+    integrations.setEnabled(alarmy, false, NOW);
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row.ownerKeyId).toBeNull();
+    expect(deliveries(row.id)).toEqual([[monitoring, null], [crm, null], [crm, crmHook]]);
+  });
+
+  it('grupa przy kluczu odwołanym nie przejmuje SMS-a, więc otrzymuje go CRM', async () => {
+    deps.apiKeys.revoke(monitoring);
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row.ownerKeyId).toBeNull();
+    expect(deliveries(row.id)).toEqual([[crm, null], [crm, crmHook]]);
+  });
+
+  it('grupa przy kluczu wygasłym nie przejmuje SMS-a, więc otrzymuje go CRM', async () => {
+    db.prepare('UPDATE api_keys SET expires_at = ? WHERE id = ?').run(new Date(NOW.getTime() - 60_000).toISOString(), monitoring);
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row.ownerKeyId).toBeNull();
+    expect(deliveries(row.id)).toEqual([[crm, null], [crm, crmHook]]);
+  });
+
+  it('odpowiedź na SMS powiadomienia bramki z prefiksem grupy nie ma właściciela ani grupy', async () => {
+    groupOn(crm, 'Dyżur IT', { senders: [{ phone: '48601000001', name: 'Ania' }], prefix: 'dyzur' });
+    deps.messages.insert({
+      id: 'msg_sys', apiKeyId: monitoring, accountId, serviceId: '24138', dest: '48601000001', body: null, bodyHash: 'h', encoding: 'gsm',
+      parts: 1, slots: 1, orig: null, costCenter: null, validTo: null, idempotencyKey: null,
+      requestedBy: 'Powiadomienie bramki', system: 1, createdAt: new Date(NOW.getTime() - 60_000).toISOString(),
+    });
+    const row = await receive({ sender: '48601000001', content: 'dyzur awaria pompy w hali B' });
+    expect(row).toMatchObject({ system: 1, ownerKeyId: null, groupId: null });
+    expect(deliveries(row.id)).toEqual([]);
+  });
+});
+
+describe('wpis o problemie prefiksu a zapis SMS-a', () => {
+  const brokenGroup = (storePayloads: 0 | 1) => integrations.insert({
+    name: 'Dyżur IT', kind: 'sms_group', apiKeyId: crm, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
+    config: { ...defaultSmsGroupConfig(), senders: [{ phone: '48601000001', name: 'Ania' }], recipients: [{ phone: '48601000002', name: '' }], prefix: '' },
+    secrets: {}, storePayloads, createdAt: NOW,
+  });
+
+  it('wyjątek zapisu wpisu nie cofa zapisu SMS-a ani dostaw, a SMS zostaje potwierdzony w Multiinfo', async () => {
+    const dyzur = brokenGroup(0);
+    const record = events.record.bind(events);
+    events.record = (e) => {
+      if (e.integrationId === dyzur) throw new Error('dysk pełny');
+      return record(e);
+    };
+    const row = await receive({ miId: '22', sender: '48601000001', content: 'awaria pompy w hali B' });
+    expect(row).toBeDefined();
+    expect(deliveries(row.id)).toEqual([[monitoring, null], [crm, null], [crm, crmHook]]);
+    expect(confirmSms).toHaveBeenCalledWith('22');
+  });
+
+  it.each([[0, false], [1, true]] as const)('przechowywanie ładunków %s: treść SMS-a w ładunku wpisu: %s', async (storePayloads, stored) => {
+    const dyzur = brokenGroup(storePayloads);
+    await receive({ sender: '48601000001', content: 'awaria pompy w hali B' });
+    expect(log(dyzur)).toEqual([['error', 'grupa bez prefiksu']]);
+    const payload = events.latestPayload(dyzur);
+    if (stored) expect(payload).toContain('awaria pompy w hali B');
+    else expect(payload).toBeNull();
   });
 });
