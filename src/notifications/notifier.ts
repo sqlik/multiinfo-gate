@@ -34,13 +34,15 @@ export interface NotifierDeps {
 interface Named { get(id: number): { name: string } | undefined }
 
 /** Nazwa tematu z klucza `integration:<id>`, `mailbox:<id>`, `account:<id>` albo `m365:<id>`; inny klucz daje pusty napis. */
-export function subjectNamer(repos: { integrations: Named; accounts: Named; m365Accounts: Named }): (subjectKey: string | null) => string {
+export function subjectNamer(repos: { integrations: Named & { getBroken(id: number): { name: string } | undefined }; accounts: Named; m365Accounts: Named }): (subjectKey: string | null) => string {
   return (subjectKey) => {
     const match = /^(integration|mailbox|account|m365):(\d+)$/.exec(subjectKey ?? '');
     if (!match) return '';
     const id = Number(match[2]);
-    const repo = match[1] === 'account' ? repos.accounts : match[1] === 'm365' ? repos.m365Accounts : repos.integrations;
-    return repo.get(id)?.name ?? '';
+    if (match[1] === 'account') return repos.accounts.get(id)?.name ?? '';
+    if (match[1] === 'm365') return repos.m365Accounts.get(id)?.name ?? '';
+    // Integracja, której konfiguracja nie przechodzi sprawdzenia, nie wraca z `get`, ale powiadomienie o niej podaje jej nazwę.
+    return (repos.integrations.get(id) ?? repos.integrations.getBroken(id))?.name ?? '';
   };
 }
 

@@ -295,7 +295,10 @@ describe('composeSms', () => {
 
 describe('subjectNamer', () => {
   const name = subjectNamer({
-    integrations: { get: (id: number) => (id === 3 ? { name: 'Kuma' } : undefined) },
+    integrations: {
+      get: (id: number) => (id === 3 ? { name: 'Kuma' } : undefined),
+      getBroken: (id: number) => (id === 7 ? { name: 'Alarmy zasilania' } : undefined),
+    },
     accounts: { get: (id: number) => (id === 4 ? { name: 'Firma' } : undefined) },
     m365Accounts: { get: (id: number) => (id === 5 ? { name: 'Alarmy' } : undefined) },
   });
@@ -304,6 +307,9 @@ describe('subjectNamer', () => {
     expect(name('mailbox:3')).toBe('Kuma');
     expect(name('account:4')).toBe('Firma');
     expect(name('m365:5')).toBe('Alarmy');
+  });
+  it('nazwa integracji, której konfiguracja nie przechodzi sprawdzenia', () => {
+    expect(name('integration:7')).toBe('Alarmy zasilania');
   });
   it('temat nieznany, usunięty albo pusty daje pusty napis', () => {
     expect(name('integration:9')).toBe('');
