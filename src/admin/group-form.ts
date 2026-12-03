@@ -126,7 +126,7 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
   if (typeof maxParts === 'string') return fail(maxParts);
 
   let config: SmsGroupConfig = {
-    ...common, mode: v.mode, senders, recipients, members, prefix: v.prefix, text, confirm: { enabled: v.confirmEnabled }, maxParts, overflow: v.overflow,
+    ...common, mode: v.mode, senders, recipients, members, origs: [], prefix: v.prefix, text, confirm: { enabled: v.confirmEnabled }, maxParts, overflow: v.overflow,
   };
   // Schemat zod jako siatka bezpieczeństwa: to, co przeszło wyżej, ma przejść i tu.
   try {

@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import { RULE_OPS } from './conditions.ts';
 import { isValidPath } from './paths.ts';
+import { isValidOrig } from '../text/phone.ts';
 
 export type IntegrationKind = 'webhook_in' | 'webhook_out' | 'mail_in' | 'sms_group' | 'power_automate' | 'agent';
 export const INTEGRATION_KINDS: IntegrationKind[] = ['webhook_in', 'webhook_out', 'mail_in', 'sms_group', 'power_automate', 'agent'];
@@ -158,10 +159,14 @@ export const mailInConfigSchema = z.object({
 });
 export type MailInConfig = z.infer<typeof mailInConfigSchema>;
 
-/** Tryb grupy: `lists` to osobna lista nadawców i osobna lista odbiorców, `closed` to jedna lista członków piszących do siebie nawzajem. */
-export const GROUP_MODES = ['lists', 'closed'] as const;
+/**
+ * Tryb grupy: `lists` to osobna lista nadawców i osobna lista odbiorców, `closed` to jedna lista członków
+ * piszących do siebie nawzajem, `system` to nadpisy aplikacji (na przykład Twilio) i lista odbiorców.
+ */
+export const GROUP_MODES = ['lists', 'closed', 'system'] as const;
 export type GroupMode = (typeof GROUP_MODES)[number];
-export const GROUP_LIMITS = { senders: 100, recipients: 500, members: 500, prefix: 20, name: 40 } as const;
+/** `systemPrefixMin`: nadpis nie potwierdza tożsamości nadawcy, więc w trybie `system` dostęp chroni prefiks (decyzja Tomka 2026-12-03: 5 znaków). */
+export const GROUP_LIMITS = { senders: 100, recipients: 500, members: 500, prefix: 20, name: 40, origs: 10, origLength: 11, systemPrefixMin: 5 } as const;
 
 /** Numer znormalizowany jak odbiorcy webhooków: same cyfry z kodem kraju. */
 const groupPhone = z.string().regex(/^\d{11,15}$/, 'numer nieznormalizowany');
@@ -170,6 +175,8 @@ export const groupMemberSchema = z.object({ phone: groupPhone, name: z.string().
 export type GroupMember = z.infer<typeof groupMemberSchema>;
 /** Odbiorca osobnych list: numer z nazwą jak nadawca. Grupy zapisane przed 1.11.4 trzymają same numery i wczytują się bez nazw. */
 const groupRecipientSchema = z.union([groupMemberSchema, groupPhone.transform((phone) => ({ phone, name: '' }))]);
+/** Nadpis uprawniony w trybie `system` w zapisie administratora: 1-11 znaków, co najmniej jedna litera, bez znaków sterujących. */
+const groupOrig = z.string().trim().refine(isValidOrig, 'nadpis nieprawidłowy');
 
 /**
  * SMS do grupy: uprawniony numer wysyła SMS z prefiksem na numer bramki, bramka rozsyła treść bez prefiksu
@@ -183,7 +190,9 @@ export const smsGroupConfigSchema = z.object({
   senders: z.array(groupMemberSchema).max(GROUP_LIMITS.senders),
   recipients: z.array(groupRecipientSchema).max(GROUP_LIMITS.recipients),
   members: z.array(groupMemberSchema).max(GROUP_LIMITS.members),
-  /** Słowo na początku SMS-a wybierające grupę; puste = każdy SMS od uprawnionego numeru. */
+  /** Nadpisy uprawnione w trybie `system`; grupy zapisane przed 1.14 nie mają tego pola i wczytują się z pustą listą. */
+  origs: z.array(groupOrig).max(GROUP_LIMITS.origs).default([]),
+  /** Słowo na początku SMS-a wybierające grupę; puste = każdy SMS od uprawnionego numeru (poza trybem `system`). */
   prefix: z.string().max(GROUP_LIMITS.prefix).regex(/^\S*$/, 'prefiks bez białych znaków'),
   text: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('body') }),
@@ -194,6 +203,11 @@ export const smsGroupConfigSchema = z.object({
   confirm: z.object({ enabled: z.boolean() }),
   maxParts: z.number().int().min(1).max(9),
   overflow: z.enum(['truncate', 'reject']),
+}).superRefine((c, ctx) => {
+  // Siatka bezpieczeństwa pod formularzem: grupa z nadpisem nie zapisze się bez prefiksu ani z potwierdzeniem na nadpis.
+  if (c.mode !== 'system') return;
+  if (c.prefix.length < GROUP_LIMITS.systemPrefixMin) ctx.addIssue({ code: 'custom', path: ['prefix'], message: `prefiks trybu system krótszy niż ${GROUP_LIMITS.systemPrefixMin} znaków` });
+  if (c.confirm.enabled) ctx.addIssue({ code: 'custom', path: ['confirm', 'enabled'], message: 'potwierdzenie niedostępne w trybie system' });
 });
 export type SmsGroupConfig = z.infer<typeof smsGroupConfigSchema>;
 
@@ -276,7 +290,7 @@ export const defaultMailInConfig = (): MailInConfig => ({
 /** Wartości po bezpiecznej stronie: osobne listy, obie puste (nikt nie pisze), bez prefiksu, sama treść, bez potwierdzenia, jedna część i przycięcie. */
 export const defaultSmsGroupConfig = (): SmsGroupConfig => ({
   condition: { mode: 'builder', rules: [] }, throttle: { limit: 10, windowMinutes: 10 }, eventLogLimit: 200,
-  mode: 'lists', senders: [], recipients: [], members: [], prefix: '', text: { mode: 'body' }, confirm: { enabled: false },
+  mode: 'lists', senders: [], recipients: [], members: [], origs: [], prefix: '', text: { mode: 'body' }, confirm: { enabled: false },
   maxParts: 1, overflow: 'truncate',
 });
 

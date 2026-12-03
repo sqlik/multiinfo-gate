@@ -73,6 +73,12 @@ export function validateOrig(orig: string): void {
   if (/\p{C}/u.test(orig)) throw new InvalidOrigError(orig);
 }
 
+/**
+ * Nadpis uprawniony do pisania do grupy: warunki `validateOrig` oraz co najmniej jedna litera.
+ * Nadpis z samych cyfr wyglądałby jak numer, a odbiornik zapisałby go jak numer, nie jak nadpis.
+ */
+export const isValidOrig = (orig: string): boolean => orig.length >= 1 && orig.length <= 11 && !/\p{C}/u.test(orig) && /\p{L}/u.test(orig);
+
 export const MAX_RECIPIENTS_PER_HOOK = 50;
 
 export class TooManyRecipientsError extends Error {
