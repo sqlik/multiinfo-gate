@@ -45,6 +45,7 @@ describe('integracja z konfiguracją, która nie przechodzi sprawdzenia', () => 
     const res = await get(`/integracje/${bad}`);
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('Konfiguracja tej integracji nie przechodzi sprawdzenia, dlatego bramka jej nie uruchamia.');
+    expect(res.body).toContain('href="https://sqlik.github.io/multiinfo-gate/problemy/#blad-konfiguracji-integracji"');
     expect(res.body).toContain(`action="/integracje/${bad}/wylacz"`);
     expect(res.body).toContain(`action="/integracje/${bad}/usun"`);
     expect(res.body).not.toContain(`/integracje/${bad}/edytuj`);

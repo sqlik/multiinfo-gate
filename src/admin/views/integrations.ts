@@ -7,6 +7,7 @@ import type { Preset } from '../../integrations/presets/index.ts';
 import type { EventResult, IntegrationEventRow } from '../../store/integration-events.ts';
 import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
 import type { MailInState } from '../../store/mail-in.ts';
+import { problemUrl } from '../../docs-links.ts';
 import { warsawStamp } from '../../time/warsaw.ts';
 import { powerAutomatePanel } from './power-automate.ts';
 import { gatewayAddressPanel, gatewayAddressWarning, scopesWords } from './agent.ts';
@@ -173,7 +174,7 @@ export function brokenIntegrationPage(v: BrokenView, pendingPackages: number, ev
     </div>
   </div>
   <div class="scroll">
-    <div class="warn">${esc(BROKEN_WARNING)}</div>
+    <div class="warn">${esc(BROKEN_WARNING)} <a href="${esc(problemUrl('blad-konfiguracji-integracji'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>
     ${logPanel(b, events.map((row) => ({ row, retryable: false })), '', false)}
   </div>`;
 }
@@ -938,10 +939,10 @@ export function countForms(n: number, one: string, few: string, many: string): s
   return `${n} ${last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many}`;
 }
 
-/** Do dziesięciu pozycji listy w szczegółach, dalej „i N więcej”; nazwa przed numerem w nawiasie. */
 /** Spec 6.7: ostrzeżenie nad szczegółami grupy w trybie „Nadawca z systemu”. */
 const SYSTEM_GROUP_WARNING = 'Nadpis nie potwierdza tożsamości nadawcy. Dostęp do grupy chroni prefiks, dlatego nie należy go przekazywać osobom, które nie zarządzają bramką ani aplikacją wysyłającą.';
 
+/** Do dziesięciu pozycji listy w szczegółach, dalej „i N więcej”; nazwa przed numerem w nawiasie. */
 function memberWords(members: GroupMember[]): string {
   if (members.length === 0) return '<span class="fail">pusta lista</span>';
   const shown = members.slice(0, 10).map((m) => (m.name ? `${m.name} (${m.phone})` : m.phone));

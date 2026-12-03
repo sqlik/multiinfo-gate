@@ -1067,8 +1067,9 @@ Tryb „Nadawca z systemu” jest przeznaczony dla aplikacji, która nie wysyła
 lecz przez zewnętrzną usługę SMS z nadpisem. Na przykład system monitoringu serwerowni wysyła
 alarm przez Twilio z nadpisem firmy, a bramka rozsyła go do dyżuru IT. W tym trybie do grupy
 piszą wyłącznie nadpisy z listy uprawnionych, dlatego SMS z numeru telefonu zostaje pominięty.
-Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy,
-a potwierdzenie do nadawcy nie jest dostępne. Ryzyko związane z nadpisem opisuje rozdział 5a.7.
+Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy.
+Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie można odpowiedzieć. Ryzyko
+związane z nadpisem opisuje rozdział 5a.7.
 
 ### 5a.2. Dodanie grupy krok po kroku
 
@@ -1091,8 +1092,9 @@ ustawienia. Formularz w trybie prostym ma pięć sekcji.
    Po wyborze tego trybu formularz wyświetla ostrzeżenie, że nadpis nie potwierdza tożsamości
    nadawcy. Zapis grupy wymaga zaznaczenia pola „Rozumiem, że nadpis nie potwierdza tożsamości
    nadawcy”. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę. Grupa przyjmuje
-   do 10 nadpisów, jeden w wierszu. Bramka porównuje nadpis bez względu na wielkość liter, spacje,
-   kropki i myślniki, ponieważ w takiej postaci zapisuje nadawcę odebranego SMS-a.
+   do 10 nadpisów, jeden w wierszu. Bramka porównuje nadpis bez względu na wielkość liter i polskie
+   znaki. Pomija przy tym spacje, kropki, myślniki, nawiasy i plusy na początku, ponieważ bez tych
+   znaków zapisuje nadawcę odebranego SMS-a.
 3. **Prefiks.** Słowo na początku SMS-a, które wybiera tę grupę. Puste pole oznacza każdy SMS
    od uprawnionego numeru. W trybie „Nadawca z systemu” prefiks jest obowiązkowy.
    Szczegóły w rozdziale 5a.3.
@@ -1149,10 +1151,14 @@ a każdy SMS od uprawnionego numeru trafia do grupy w całości.
 
 W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków. Nadpis nie
 potwierdza tożsamości nadawcy, dlatego prefiks działa jak hasło do grupy. Zalecane jest słowo
-trudne do odgadnięcia, na przykład `kod7319`, ustawione na początku treści w aplikacji
-wysyłającej. Bramka zdejmuje prefiks także w tym trybie. Jeżeli odbiorcy powinni nadal widzieć
-słowo z początku SMS-a, na przykład „Alert:”, należy ustawić w trybie zaawansowanym szablon
-Liquid `Alert: {{ body }}`.
+z liter i cyfr, którego firma nie używa nigdzie indziej. Prefiks należy ustawić na początku treści
+w aplikacji wysyłającej. Bramka zdejmuje prefiks także w tym trybie.
+
+Jeżeli odbiorcy powinni nadal widzieć słowo z początku SMS-a, na przykład „Alert:”, zalecane jest
+ustawienie prefiksu przed tym słowem w aplikacji wysyłającej. Aplikacja wysyła wtedy prefiks,
+spację i treść `Alert: awaria zasilania`. Bramka zdejmuje wyłącznie prefiks, dlatego odbiorcy
+otrzymują `Alert: awaria zasilania`. Szablon treści, który powtarza prefiks, ujawnia go wszystkim
+odbiorcom grupy.
 
 ### 5a.4. Treść
 
@@ -1190,8 +1196,8 @@ W trybie „Nadawca z systemu” potwierdzenie nie jest dostępne, ponieważ na 
 odpowiedzieć. Formularz nie wyświetla wtedy pola wyboru, a szczegóły grupy i podgląd „Sprawdź”
 informują o braku potwierdzenia.
 
-Potwierdzenie nigdy nie idzie do numeru spoza listy. Nie idzie też po pominięciu SMS-a bez
-prefiksu, z pustą treścią albo odrzuconego warunkiem, ani po przekroczeniu limitu burzy.
+Bramka nigdy nie wysyła potwierdzenia do numeru spoza listy. Nie wysyła go też po pominięciu
+SMS-a bez prefiksu, z pustą treścią albo odrzuconego warunkiem, ani po przekroczeniu limitu burzy.
 Nadawca spoza listy nie dowiaduje się, że numer coś obsługuje. Awaria wysyłki potwierdzenia nie
 cofa rozesłania. W dzienniku zostaje wpis „błąd” z powodem.
 
@@ -1243,15 +1249,20 @@ przetworzyła, wynikiem i powodem. Szczegóły wiadomości wysłanej do odbiorcy
 - Prefiks jest widoczny dla osób i aplikacji uprawnionych w bramce: w treści odebranej
   wiadomości w panelu, w API odbioru, w narzędziach agenta AI, w webhookach `message.received`,
   w ładunkach dziennika i w szczegółach grupy. Prefiksu nie należy przekazywać osobom, które nie
-  zarządzają bramką ani aplikacją wysyłającą. Po ujawnieniu prefiksu należy go zmienić w grupie
-  i w aplikacji wysyłającej
+  zarządzają bramką ani aplikacją wysyłającą. Prefiks trafia także do odbiorców grupy, gdy
+  szablon treści go powtarza. Po ujawnieniu prefiksu należy go zmienić w grupie i w aplikacji
+  wysyłającej
+- W trybie „Nadawca z systemu” SMS od uprawnionego nadpisu bez prefiksu grupy zostaje pominięty,
+  a bramka wysyła powiadomienie z reguły „Błąd integracji”, najwyżej jedno na godzinę dla grupy.
+  Powiadomienie wskazuje zwykle aplikację bez ustawionego prefiksu, ale może też oznaczać, że ktoś
+  zna nadpis i próbuje odgadnąć prefiks
 - Koszt jednego SMS-a od nadawcy to liczba odbiorców razy liczba części. Ochrona przed burzą
   liczy wiadomości od nadawców, nie wiadomości do odbiorców. Domyślny limit 10 w 10 minut przy
   500 odbiorcach oznacza najwyżej 5000 wiadomości w oknie. Przy dużej grupie warto obniżyć limit
   w sekcji „Ochrona i dziennik” trybu zaawansowanego
 - Pusta lista nadawców oznacza, że nikt nie pisze, nigdy „wszyscy”
-- SMS bez prefiksu i SMS od obcego numeru nie wywołują żadnej odpowiedzi. Potwierdzenia idą
-  wyłącznie do numerów z listy
+- SMS bez prefiksu i SMS od obcego numeru nie wywołują żadnej odpowiedzi. Bramka wysyła
+  potwierdzenia wyłącznie do numerów z listy
 - Treść odebranego SMS-a wchodzi do szablonu Liquid jak ładunek obcej aplikacji: ten sam silnik
   bez dostępu do systemu plików i te same limity
 
@@ -1520,7 +1531,7 @@ W szablonie dostępne są te zmienne:
 | `messageId`, `packageId`, `seq`, `campaign`, `to`, `clientId`, `target`, `shortUrl`, `openedAt` | `link.opened` | jak w rozdziale 6.2 API; zdarzenie nie zawiera pola `id`, a odbiorcę rozsyłki wskazują `packageId` i `seq` |
 | `status`, `to`, `parts`, `error`, `miStatus`, `miSubstatus`, `providerCode`, `inReplyTo` | statusy | jak w rozdziale 6.2 API; pola zdarzenia leżą też na wierzchu, więc `{{ text }}` i `{{ p.text }}` to to samo |
 | `from`, `from_name`, `subject`, `text`, `text_full`, `date`, `to`, `message_id`, `fields.<nazwa>` | Mail2SMS | adres i nazwa nadawcy, temat bez przedrostka z numerami, treść oczyszczona, treść pełna, data w formacie ISO 8601, lista adresatów, `Message-ID`, wycinki z rozdziału 5.5; `p` to cały kontekst |
-| `body`, `prefix`, `sender`, `sender_name`, `recipients` | SMS do grupy | treść po zdjęciu prefiksu, prefiks z ustawień, nazwa nadawcy z listy albo jego numer, sama nazwa albo pusty ciąg, lista numerów odbiorców; pola zdarzenia `message.received` jak wyżej, `p` to cały kontekst |
+| `body`, `prefix`, `sender`, `sender_name`, `recipients` | SMS do grupy | treść po zdjęciu prefiksu, prefiks z ustawień, nazwa nadawcy z listy albo jego numer, sama nazwa albo pusty ciąg, lista numerów odbiorców; pola zdarzenia `message.received` jak wyżej, `p` to cały kontekst. W trybie „Nadawca z systemu” zmienne `sender` i `sender_name` zawierają nadpis z listy w zapisie administratora, a zmienna `from` zawiera nadpis w postaci zapisanej przez bramkę, na przykład `FirmaX` zamiast `Firma X` |
 
 ### 6.3. Filtry bramki
 
@@ -2343,7 +2354,7 @@ z serwerem, a ponowienia przebiegają tak samo.
 
 | Zdarzenie | Domyślnie | SMS | Maks. na godzinę | Grupowanie | Parametry |
 |---|---|---|---|---|---|
-| Błąd integracji (pusta treść, brak numeru, błąd szablonu, odrzucone uwierzytelnienie, błąd ładunku) | włączone | wyłączony | 5 | co 1 h | - |
+| Błąd integracji (pusta treść, brak numeru, błąd szablonu, odrzucone uwierzytelnienie, błąd ładunku, błąd konfiguracji, SMS od nadpisu bez prefiksu grupy) | włączone | wyłączony | 5 | co 1 h | - |
 | Limit burzy przekroczony | włączone | wyłączony | 5 | brak | - |
 | Webhook niedostarczony po wszystkich ponowieniach | włączone | wyłączony | 5 | co 1 h | - |
 | Certyfikat konta wygasa | włączone | wyłączony | 1 | brak | dni przed wygaśnięciem: 30, 14, 7, 1 |

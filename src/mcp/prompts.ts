@@ -28,7 +28,7 @@ export const PROMPTS: readonly PromptDef[] = [
     title: 'Wyślij do grupy',
     description: 'Przygotowuje SMS do grupy SMS według jej ustawień i pokazuje podgląd z listą odbiorców.',
     scopes: ['send_group'],
-    arguments: [arg('grupa', 'Nazwa albo prefiks grupy SMS, na przykład SERWIS'), arg('tresc', 'Treść SMS-a')],
+    arguments: [arg('grupa', 'Nazwa albo prefiks grupy SMS, na przykład SERWIS. Grupę w trybie „Nadawca z systemu” wskazuje wyłącznie nazwa.'), arg('tresc', 'Treść SMS-a')],
     message: (a) => `Przygotuj narzędziem prepare_group_sms SMS do grupy ${a.grupa} i pokaż mi podgląd przed wysyłką.\n\nTreść SMS-a:\n${a.tresc}`,
   },
   {

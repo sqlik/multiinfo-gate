@@ -169,7 +169,7 @@ export const prepareSmsTool: ToolDef = {
 };
 
 const groupInput = z.object({
-  group: z.string().min(1).describe('Nazwa albo prefiks grupy SMS, na przykład SERWIS'),
+  group: z.string().min(1).describe('Nazwa albo prefiks grupy SMS, na przykład SERWIS. Grupę w trybie „Nadawca z systemu” wskazuje wyłącznie nazwa.'),
   text: z.string().min(1).describe('Treść SMS-a przed szablonem grupy'),
   startAt: z.string().optional().describe(START_AT_DESCRIPTION),
 });

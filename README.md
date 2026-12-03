@@ -87,8 +87,8 @@ tym danych z pliku. Widok „Rozmowa z numerem” przedstawia wymianę SMS-ów z
 odpowiedzieć w tym samym miejscu.
 
 Wersja 1.14 rozszerza SMS do grupy o tryb „Nadawca z systemu”. Grupa rozsyła w nim SMS-y od
-aplikacji, która wysyła wiadomości przez zewnętrzną usługę SMS, na przykład Twilio, z nadpisem
-zamiast numeru telefonu. Nadpis nie potwierdza tożsamości nadawcy, dlatego dostęp do grupy chroni
+aplikacji, która wysyła wiadomości przez zewnętrzną usługę SMS, na przykład Twilio. Taka wiadomość
+przychodzi z nadpisu zamiast z numeru telefonu. Nadpis nie potwierdza tożsamości nadawcy, dlatego dostęp do grupy chroni
 obowiązkowy prefiks, a panel ostrzega o tym ryzyku przy konfiguracji grupy.
 
 ## Co trzeba mieć

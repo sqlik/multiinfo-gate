@@ -38,7 +38,7 @@ describe('scenariusze MCP', () => {
     expect((await mcp.result('prompts/list')).prompts).toEqual([{
       name: 'sms_do_grupy', title: 'Wyślij do grupy', description: expect.any(String),
       arguments: [
-        { name: 'grupa', description: 'Nazwa albo prefiks grupy SMS, na przykład SERWIS', required: true },
+        { name: 'grupa', description: 'Nazwa albo prefiks grupy SMS, na przykład SERWIS. Grupę w trybie „Nadawca z systemu” wskazuje wyłącznie nazwa.', required: true },
         { name: 'tresc', description: 'Treść SMS-a', required: true },
       ],
     }]);
