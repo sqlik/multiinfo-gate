@@ -39,7 +39,7 @@ describe('gotowe ustawienia', () => {
   it('sms-grupa: przykładowe zdarzenie z prefiksem daje treść bez prefiksu dla listy', () => {
     const preset = presetById('sms-grupa')!;
     expect(preset).toMatchObject({ name: 'SMS do grupy', kinds: ['sms_group'] });
-    expect(preset.warning).toContain('20 numerów to 20 wiadomości');
+    expect(preset.warning).toContain('20 numerów oznacza 20 wiadomości');
     expect(preset.guide).toContain('Serwis: awaria pompy');
     const config = parseConfig('sms_group', { ...defaultSmsGroupConfig(), ...preset.smsGroup, senders: [{ phone: '48601000001', name: 'Ania' }], recipients: ['48601000002'], prefix: 'serwis' });
     const p = previewSmsGroup(engine, config, { ...received, text: 'Serwis: jutro odprawa 8:00' }, NOW);

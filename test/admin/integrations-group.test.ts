@@ -41,7 +41,7 @@ describe('formularz SMS do grupy', () => {
     const res = await get(redirect.headers.location as string);
     expect(res.statusCode).toBe(200);
     const form = res.body;
-    for (const t of ['Numery uprawnione do pisania', 'Numery odbiorców', 'Numery członków', 'Prefiks', 'Sama treść', 'Nadawca i treść', 'Odsyłaj nadawcy potwierdzenie', 'data-show="mode=lists"', 'data-show="mode=closed"', 'Osobne listy', 'Grupa zamknięta', '20 numerów to 20 wiadomości', 'Utwórz grupę', 'name="kind" value="sms_group"', 'Limit części', 'name="overflow" value="reject"']) expect(form).toContain(t);
+    for (const t of ['Numery uprawnione do pisania', 'Numery odbiorców', 'Numery członków', 'Prefiks', 'Sama treść', 'Nadawca i treść', 'Odsyłaj nadawcy potwierdzenie', 'data-show="mode=lists"', 'data-show="mode=closed"', 'Osobne listy', 'Grupa zamknięta', '20 numerów oznacza 20 wiadomości', 'Utwórz grupę', 'name="kind" value="sms_group"', 'Limit części', 'name="overflow" value="reject"']) expect(form).toContain(t);
     expect(form).not.toContain('Szablon Liquid');
     expect(form).not.toContain('Limit burzy');
     const adv = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa&tryb=zaawansowany')).body;

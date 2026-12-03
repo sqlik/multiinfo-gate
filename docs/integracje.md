@@ -1034,7 +1034,7 @@ Wystarczy zwykły SMS.
 
 Grupa działa w imieniu klucza API, tak jak pozostałe integracje. SMS-y do odbiorców są widoczne
 na ekranie „Wiadomości” z nazwą klucza i nazwą grupy. Każdy odbiorca otrzymuje osobną wiadomość.
-Jeden SMS do grupy 20 numerów to 20 wiadomości na koncie Multiinfo.
+Jeden SMS do grupy 20 numerów oznacza 20 wiadomości na koncie Multiinfo.
 
 Od wersji 1.14 grupa rozsyła także SMS-y od aplikacji, która wysyła wiadomości przez zewnętrzną
 usługę SMS, na przykład Twilio. Taka wiadomość nie przychodzi z numeru telefonu, ale z nadpisu,

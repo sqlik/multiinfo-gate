@@ -8,7 +8,7 @@ export const smsGrupa: Preset = {
   kinds: ['sms_group'],
   fields: [],
   smsGroup: {},
-  warning: 'Każdy odbiorca otrzymuje osobną wiadomość. Jeden SMS do grupy 20 numerów to 20 wiadomości na koncie',
+  warning: 'Każdy odbiorca otrzymuje osobną wiadomość. Jeden SMS do grupy 20 numerów oznacza 20 wiadomości na koncie.',
   sampleSource: 'Przepływ własny bramki, 2026-10-30',
   guide: `Pisać mogą wyłącznie numery albo nadpisy z listy uprawnionych, a w grupie zamkniętej członkowie grupy. SMS od innego nadawcy zostaje bez odpowiedzi i bez wysyłki, a jest widoczny wyłącznie w dzienniku integracji.
 
