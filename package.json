@@ -2,7 +2,7 @@
   "name": "multiinfo-gate",
   "license": "MIT",
   "author": "Tomasz Sawko",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -35,7 +35,7 @@
     "imapflow": "^2.5.9",
     "liquidjs": "^10.29.0",
     "mailparser": "^3.10.0",
-    "node-forge": "^1.4.3",
+    "node-forge": "^1.4.4",
     "nodemailer": "^10.1.7",
     "otplib": "^12.0.1",
     "qrcode-generator": "2.0.4",
@@ -52,6 +52,6 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "glob": "^14.0.3"
+    "glob": "^14.0.7"
   }
 }
