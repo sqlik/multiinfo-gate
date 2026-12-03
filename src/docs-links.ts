@@ -25,7 +25,7 @@ export const PROBLEM_ANCHORS = [
   'm365-skrzynka', 'm365-smtp', 'm365-nadawca', 'm365-spam', 'skracacz-sprawdzenie-domeny', 'serwer-krotkich-linkow',
   'link-wygasl', 'linki-bez-otwarc', 'link-niezamieniony',
   'agenci-ai', 'agent-kod', 'agent-narzedzia', 'agent-widoki', 'agent-adres-bramki', 'agent-limit',
-  'rozsylka-po-terminie', 'plik-nie-wczytuje', 'plik-polskie-znaki',
+  'rozsylka-po-terminie', 'plik-nie-wczytuje', 'plik-polskie-znaki', 'grupa-prefiks',
 ] as const;
 
 export type ProblemAnchor = typeof PROBLEM_ANCHORS[number];

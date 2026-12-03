@@ -26,6 +26,8 @@ export interface IntegrationView {
   mailbox: MailInState | null;
   /** Aktywne połączenia integracji agenta; null dla pozostałych rodzajów. */
   activeConnections: number | null;
+  /** Grupa SMS z problemem prefiksu (1.15): przyczyna; brak albo null, gdy grupa działa albo to inny rodzaj. */
+  prefixProblem?: string | null;
   /** Chwila rysowania: do słów „2 min temu”. */
   now: Date;
 }
@@ -85,6 +87,7 @@ function mailboxStateCell(v: IntegrationView): string {
 }
 
 function stateCell(v: IntegrationView): string {
+  if (v.prefixProblem) return BROKEN_STATE;
   if (v.row.kind === 'mail_in') return mailboxStateCell(v);
   if (v.row.enabled === 0) return '<span class="st"><span class="dot dot-dim"></span>wyłączona</span>';
   if (v.counts.errors > 0) return '<span class="st"><span class="dot dot-fail"></span>błąd</span>';
@@ -142,6 +145,11 @@ const lastEventCell = (e: IntegrationEventRow | null): string => e === null ? '<
   : `<span class="m dim">${esc(warsawStamp(e.at))}</span> ${resultBadge(e.result)}`;
 
 const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
+
+/** Ostrzeżenie na stronie grupy z problemem prefiksu (1.15), z przyczyną. */
+export const prefixWarning = (reason: string): string =>
+  `Bramka nie uruchamia tej grupy, ponieważ jej prefiks nie spełnia zasad: ${reason}. Od wersji 1.15 prefiks jest obowiązkowy i musi być unikalny w bramce. `
+  + 'Grupa zacznie działać po zapisie poprawnego prefiksu w formularzu grupy.';
 
 function brokenRow(v: BrokenView): string {
   const b = v.broken;
@@ -203,7 +211,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
       </td>
       <td><span class="tag">${esc(kindLabel(v.row.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
-      <td>${stateCell(v)}</td>
+      <td>${stateCell(v)}${v.prefixProblem ? `<div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.prefixProblem)}</div>` : ''}</td>
       <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m">${esc(v.counts.sent)} / <span class="${v.counts.errors > 0 ? 'fail' : 'dim'}">${esc(v.counts.errors)}</span></td>
       <td class="row-actions"><a href="/integracje/${esc(v.row.id)}">Otwórz</a> <a href="/integracje/${esc(v.row.id)}/edytuj">Edytuj</a></td>
@@ -1165,6 +1173,7 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     </div>
   </div>
   <div class="scroll">
+    ${d.view.prefixProblem ? `<div class="warn">${esc(prefixWarning(d.view.prefixProblem))} <a href="${esc(problemUrl('grupa-prefiks'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>` : ''}
     ${row.kind === 'agent' ? gatewayAddressWarning(d.apiUrl, 'na dole strony') : ''}
     ${mailbox}
     <div class="panel">

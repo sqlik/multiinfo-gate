@@ -70,7 +70,8 @@ describe('formularz SMS do grupy', () => {
     expect(bad.body).toContain('„12 Jan”');
     const dup = await create();
     expect(dup.statusCode).toBe(302);
-    const again = await create();
+    // Inny prefiks: ten sam dałby błąd unikalności prefiksu (1.15), a test sprawdza unikalność nazwy.
+    const again = await create({ prefix: 'biuro' });
     expect(again.statusCode).toBe(400);
     expect(again.body).toContain('Integracja o tej nazwie już istnieje');
   });
@@ -195,7 +196,7 @@ describe('tryb „Nadawca z systemu”', () => {
       'name="origs"', 'Nadpisy uprawnione do pisania', 'placeholder="Dyspozytor"', 'Nie wpisuj nadpisów testowych ani ogólnych', 'name="originAck"',
       'Rozumiem, że nadpis nie potwierdza tożsamości nadawcy', 'data-show="mode=system"', 'data-show="mode!=closed"', 'data-show="mode!=system"',
       'Nadawca z systemu: aplikacja wysyła SMS z nadpisem, na przykład przez Twilio, a bramka rozsyła go do listy odbiorców.',
-      'Prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków.', SYSTEM_CONFIRM_NOTE, 'Nadawcą jest nazwa przy numerze na liście, a bez nazwy numer albo nadpis',
+      'W tym trybie prefiks liczy co najmniej 5 znaków.', SYSTEM_CONFIRM_NOTE, 'Nadawcą jest nazwa przy numerze na liście, a bez nazwy numer albo nadpis',
       'W trybie „Nadawca z systemu” pisze aplikacja',
     ]) expect(form).toContain(t);
     const who = form.slice(form.indexOf('<summary>Kto i do kogo</summary>'), form.indexOf('<summary>Prefiks</summary>'));

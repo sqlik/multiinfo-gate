@@ -55,8 +55,8 @@ describe('data-show formularza grupy', () => {
         ['name="recipients"', ['mode!=closed']],
         ['name="members"', ['mode=closed']],
         ['name="prefix"', []],
-        ['Puste pole oznacza każdy SMS od uprawnionego numeru', ['mode!=system']],
-        ['Prefiks jest w tym trybie obowiązkowy', ['mode=system']],
+        ['Prefiks jest pierwszym słowem SMS-a i wskazuje tę grupę.', []],
+        ['W tym trybie prefiks liczy co najmniej 5 znaków.', ['mode=system']],
         ['name="confirmEnabled"', ['mode!=system']],
         [SYSTEM_CONFIRM_NOTE, ['mode=system']],
       ];

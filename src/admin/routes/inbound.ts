@@ -75,6 +75,10 @@ export function registerInboundViewRoutes(app: FastifyInstance, deps: AdminDeps,
           : { ref: row.externalRef, integration: integrationLink(deps, row.externalIntegrationId) },
         related: row.relatedMessageId === null ? null : deps.messages.get(row.relatedMessageId) ?? null,
         replies: deps.messages.repliesTo(row.id),
+        owner: row.ownerKeyId === null ? null : {
+          keyName: deps.apiKeys.get(row.ownerKeyId)?.name ?? `klucz ${row.ownerKeyId}`,
+          group: row.groupId === null ? null : integrationLink(deps, row.groupId),
+        },
         groups: deps.integrationEvents.listGroupForInbound(row.id).map((e) => ({ integrationId: e.integrationId, integrationName: e.integrationName, result: e.result, reason: e.reason })),
       }),
     });

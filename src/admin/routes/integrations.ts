@@ -23,7 +23,8 @@ import { needsWarning } from '../../agents/scopes.ts';
 import { PRIVATE_MAIL_MESSAGE, PRIVATE_TARGET_MESSAGE, hostTarget, systemResolver, webhookTarget } from '../../net/private-address.ts';
 import { guardedConnect, type MailboxAuth } from '../../integrations/mail/client.ts';
 import { imapTarget, m365MailboxAuth } from '../../m365/mailbox.ts';
-import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
+import { isSmsGroup, type BrokenIntegration, type IntegrationRow } from '../../store/integrations.ts';
+import { prefixProblem, prefixProblemReason } from '../../integrations/group/prefix.ts';
 import { BROKEN_LOG_LIMIT, buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
 import { formToConfig, formValues, type ExistingSecrets } from '../integration-form.ts';
 import { detectSimple, hasSimple, simpleDefaults, simpleLabels, simpleToValues, simpleValuesFromBody, type SimpleValues } from '../simple-form.ts';
@@ -70,6 +71,17 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     };
   };
 
+  /**
+   * Przyczyna problemu z prefiksem grupy (1.15) albo null. Panel ma jednego administratora, dlatego przyczyna duplikatu
+   * podaje nazwę grupy, która zachowała prefiks, także grupy innego konta.
+   */
+  const prefixReasonOf = (row: IntegrationRow): string | null => {
+    if (!isSmsGroup(row)) return null;
+    const problem = prefixProblem(row.config, row.prefixDuplicate === 1);
+    if (problem === null) return null;
+    return prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id) : null);
+  };
+
   const viewOf = (row: IntegrationRow, since: Date): IntegrationView => {
     const key = deps.apiKeys.get(row.apiKeyId);
     const account = key ? deps.accounts.get(key.accountId) : undefined;
@@ -80,6 +92,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
       lastEvent: deps.integrationEvents.latest(row.id) ?? null,
       mailbox: row.kind === 'mail_in' ? deps.mailIn?.state(row.id) ?? null : null,
       activeConnections: row.kind === 'agent' ? deps.agentConnections.countActive(row.id, key?.expiresAt ?? null, now()) : null,
+      prefixProblem: prefixReasonOf(row),
       now: now(),
     };
   };
@@ -474,7 +487,14 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
       return groupPage(request, ctx, v, { mode, preview });
     }
     try {
-      return save({ config: built.config, keyId: key.keyId, accountId: key.accountId, v });
+      // Unikalność prefiksu sprawdza wyłącznie zapis, w jednej transakcji z zapisem; „Sprawdź” pokazuje próbkę także z zajętym prefiksem.
+      // Edytowana grupa nie koliduje sama ze sobą, a duplikat koliduje z grupą, która zachowała prefiks.
+      const outcome = deps.integrations.transaction(() => {
+        const taken = deps.integrations.prefixTaken(built.config.prefix, row?.id ?? null);
+        return taken === null ? { page: save({ config: built.config, keyId: key.keyId, accountId: key.accountId, v }) } : { taken };
+      });
+      if ('taken' in outcome) return fail(`Prefiks „${built.config.prefix}” jest już używany przez grupę ${outcome.taken.name}. Prefiks musi być unikalny w bramce.`);
+      return outcome.page;
     } catch (e) {
       if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return fail(`Integracja o tej nazwie już istnieje przy tym kluczu: ${v.name}.`);
       throw e;
@@ -946,6 +966,12 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     // Integrację z konfiguracją, która nie przechodzi sprawdzenia, można wyłączyć, ale nie włączyć.
     const row = enabled ? rowOr404(request.params.id, reply) : anyOr404(request.params.id, reply);
     if (!row) return;
+    // Grupę z problemem prefiksu przywraca wyłącznie zapis formularza z poprawnym prefiksem (1.15).
+    const prefixReason = enabled ? prefixReasonOf(row as IntegrationRow) : null;
+    if (prefixReason !== null) {
+      render.flash(request, 'fail', `Grupy ${row.name} nie można włączyć: ${prefixReason}. Ustaw prefiks w formularzu grupy.`);
+      return reply.redirect(`/integracje/${row.id}`, 302);
+    }
     deps.integrations.setEnabled(row.id, enabled, now());
     if (enabled && row.enabled === 0 && row.kind === 'mail_in') {
       // Spec 5.4: włączenie wyłączonej skrzynki to start „od teraz”, a odpytanie przy najbliższej turze.
@@ -996,9 +1022,12 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
       meta: { z: row.id, nazwa: name }, ip: request.ip,
     });
     // Połączenia agenta należą do osób i nie przechodzą do kopii: kopia zaczyna bez połączeń.
+    // Kopia grupy nie dostaje prefiksu, bo prefiks jest unikalny w bramce (`IntegrationsRepo.copy`).
     render.flash(request, 'ok', row.kind === 'agent'
       ? 'Kopia utworzona jako wyłączona, bez połączeń. Po uzupełnieniu ustawień należy ją włączyć i dodać połączenia.'
-      : 'Kopia utworzona jako wyłączona. Po uzupełnieniu ustawień należy ją włączyć.');
+      : row.kind === 'sms_group'
+        ? 'Kopia utworzona jako wyłączona i bez prefiksu. Prefiks musi być unikalny w bramce, dlatego przed włączeniem należy ustawić nowy.'
+        : 'Kopia utworzona jako wyłączona. Po uzupełnieniu ustawień należy ją włączyć.');
     return reply.redirect(`/integracje/${copyId}/edytuj`, 302);
   });
 

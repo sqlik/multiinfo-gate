@@ -106,6 +106,11 @@ export const RECEIVED_LISTENER_SQL = `i.enabled = 1 AND (
 export class IntegrationsRepo {
   constructor(private readonly db: Database, private readonly masterKey: Buffer) {}
 
+  /** Sprawdzenie i zapis w jednej transakcji, na przykład unikalność prefiksu grupy razem z zapisem formularza. */
+  transaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
+  }
+
   insert(i: IntegrationInput): number {
     const at = i.createdAt.toISOString();
     const info = this.db.prepare(

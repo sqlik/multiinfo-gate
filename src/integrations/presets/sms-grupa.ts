@@ -12,9 +12,11 @@ export const smsGrupa: Preset = {
   sampleSource: 'Przepływ własny bramki, 2026-10-30',
   guide: `Pisać mogą wyłącznie numery albo nadpisy z listy uprawnionych, a w grupie zamkniętej członkowie grupy. SMS od innego nadawcy zostaje bez odpowiedzi i bez wysyłki. Dziennik integracji odnotowuje go jako pominięty.
 
-W trybie „Nadawca z systemu” pisze aplikacja, która wysyła SMS z nadpisem, na przykład przez Twilio. Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków. Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie można odpowiedzieć.
+W trybie „Nadawca z systemu” pisze aplikacja, która wysyła SMS z nadpisem, na przykład przez Twilio. Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks liczy w tym trybie co najmniej 5 znaków. Potwierdzenie do nadawcy nie jest dostępne, ponieważ na nadpis nie można odpowiedzieć.
 
-Prefiks jest słowem na początku SMS-a, które wybiera grupę. Bramka zdejmuje je z treści i rozsyła resztę. Po zapisie \`serwis awaria pompy\` i po zapisie \`Serwis: awaria pompy\` odbiorcy otrzymują ten sam SMS o treści \`awaria pompy\`. Wielkość liter nie ma znaczenia. Poza trybem „Nadawca z systemu” puste pole prefiksu oznacza, że każdy SMS od uprawnionego numeru trafia do grupy.
+Prefiks jest pierwszym słowem SMS-a i wskazuje grupę. Po prefiksie następuje spacja albo dwukropek. Bramka zdejmuje prefiks z treści i rozsyła resztę. Po zapisie \`serwis awaria pompy\` i po zapisie \`Serwis: awaria pompy\` odbiorcy otrzymują ten sam SMS o treści \`awaria pompy\`. Wielkość liter nie ma znaczenia.
+
+Prefiks jest obowiązkowy i musi być unikalny w bramce. SMS z prefiksem grupy trafia wyłącznie do klucza API tej grupy, a pozostałe klucze tej samej usługi go nie otrzymują. Dlatego aplikację, która odczytuje SMS-y grupy, należy podłączyć do klucza grupy.
 
 Druga grupa, na przykład biuro obok ekipy serwisowej, to druga integracja na tym samym kluczu i tej samej usłudze, z innym prefiksem.
 

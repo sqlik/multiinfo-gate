@@ -86,6 +86,8 @@ export interface InboundDetail {
   related: MessageRow | null; replies: MessageRow[];
   /** Zgłoszenie w obcej aplikacji założone z tej wiadomości przez integrację wychodzącą. */
   ticket?: { ref: string; integration: { id: number; name: string } } | null;
+  /** SMS z prefiksem grupy (1.15): klucz-właściciel i grupa, która go ustaliła; grupa null po jej usunięciu. */
+  owner?: { keyName: string; group: { id: number; name: string } | null } | null;
   /** Grupy SMS, które przetworzyły tę wiadomość: wynik i powód z dziennika integracji. */
   groups?: Array<{ integrationId: number; integrationName: string; result: EventResult; reason: string | null }>;
 }
@@ -122,6 +124,7 @@ export function inboundDetailPage(d: InboundDetail): string {
         <div>Konektor</div><div class="m">${esc(r.connectorId ?? '-')}</div>
         <div>Zapisana</div><div class="m">${esc(warsawStamp(r.createdAt))}</div>
         ${!d.ticket ? '' : `<div>Zgłoszenie</div><div class="m">${esc(d.ticket.ref)} (<a href="/integracje/${esc(d.ticket.integration.id)}">${esc(d.ticket.integration.name)}</a>)</div>`}
+        ${!d.owner ? '' : `<div>Należy do klucza</div><div>${esc(d.owner.keyName)}${d.owner.group === null ? '' : `, grupa <a href="/integracje/${esc(d.owner.group.id)}">${esc(d.owner.group.name)}</a>`}</div>`}
         ${groups === '' ? '' : `<div>Grupy SMS</div><div>${groups}</div>`}
         <div>Ostatnia wysłana do nadawcy</div><div class="m">${d.related === null ? '<span class="dim">brak w ciągu 48 godzin</span>' : `<a href="/wiadomosci/${esc(d.related.id)}">${esc(d.related.id)}</a> · ${esc(warsawStamp(d.related.createdAt))}`}</div>
         <div style="border-bottom: none;">Odpowiedzi wysłane</div><div style="border-bottom: none;">${replies}</div>
