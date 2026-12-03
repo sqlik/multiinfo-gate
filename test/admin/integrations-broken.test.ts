@@ -65,6 +65,11 @@ describe('integracja z konfiguracją, która nie przechodzi sprawdzenia', () => 
     expect(res.body).not.toContain('Dziennik jest pusty.');
     expect(res.body).not.toContain('Użyj jako próbki');
     expect(res.body).not.toContain('/ponow');
+    // Lista integracji pokazuje ostatnie zdarzenie także dla takiej integracji, zgodnie z dziennikiem.
+    const list = (await get('/integracje')).body;
+    const row = list.slice(list.indexOf('Alarmy zasilania'), list.indexOf('</tr>', list.indexOf('Alarmy zasilania')));
+    expect(row).toContain('2026-12-03 11:00:00');
+    expect(row).toContain('błąd</span>');
   });
 
   it('wyłączenie działa, a szczegóły nie pokazują już przycisku wyłączenia', async () => {

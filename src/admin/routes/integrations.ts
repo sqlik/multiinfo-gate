@@ -66,7 +66,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     const account = key ? deps.accounts.get(key.accountId) : undefined;
     return {
       broken, keyName: key?.name ?? `klucz ${broken.apiKeyId}`, accountName: account?.name ?? '',
-      presetName: presetNames.get(broken.preset) ?? broken.preset,
+      presetName: presetNames.get(broken.preset) ?? broken.preset, lastEvent: deps.integrationEvents.latest(broken.id) ?? null,
     };
   };
 

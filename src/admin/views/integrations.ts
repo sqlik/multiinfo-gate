@@ -131,10 +131,15 @@ export interface BrokenView {
   keyName: string;
   accountName: string;
   presetName: string;
+  lastEvent: IntegrationEventRow | null;
 }
 
 export const BROKEN_WARNING = 'Konfiguracja tej integracji nie przechodzi sprawdzenia, dlatego bramka jej nie uruchamia. '
   + 'Taka konfiguracja powstaje po zmianie bazy poza panelem albo po powrocie z nowszej wersji bramki. Integrację można wyłączyć albo usunąć.';
+
+/** Komórka „Ostatnie zdarzenie” listy integracji: czas i wynik albo „brak zdarzeń”. */
+const lastEventCell = (e: IntegrationEventRow | null): string => e === null ? '<span class="dim">brak zdarzeń</span>'
+  : `<span class="m dim">${esc(warsawStamp(e.at))}</span> ${resultBadge(e.result)}`;
 
 const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
 
@@ -148,7 +153,7 @@ function brokenRow(v: BrokenView): string {
       <td><span class="tag">${esc(kindLabel(b.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
       <td>${BROKEN_STATE}</td>
-      <td class="nw"><span class="dim">-</span></td>
+      <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m dim">-</td>
       <td class="row-actions"><a href="/integracje/${esc(b.id)}">Otwórz</a></td>
     </tr>`;
@@ -199,8 +204,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
       <td><span class="tag">${esc(kindLabel(v.row.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
       <td>${stateCell(v)}</td>
-      <td class="nw">${v.lastEvent === null ? '<span class="dim">brak zdarzeń</span>'
-        : `<span class="m dim">${esc(warsawStamp(v.lastEvent.at))}</span> ${resultBadge(v.lastEvent.result)}`}</td>
+      <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m">${esc(v.counts.sent)} / <span class="${v.counts.errors > 0 ? 'fail' : 'dim'}">${esc(v.counts.errors)}</span></td>
       <td class="row-actions"><a href="/integracje/${esc(v.row.id)}">Otwórz</a> <a href="/integracje/${esc(v.row.id)}/edytuj">Edytuj</a></td>
     </tr>`).join('');

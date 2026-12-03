@@ -117,9 +117,12 @@ export function emitIntegrations(
   for (const broken of deps.integrations.brokenOutboundFor(apiKeyId, event)) {
     if (broken.kind === 'sms_group' && broken.serviceId !== null && payload.serviceId !== broken.serviceId) continue;
     const inboundId = opts.inboundId ?? (broken.kind === 'sms_group' && typeof payload.id === 'string' ? payload.id : undefined);
+    // Grupa podaje w kolumnie „Nadawca” numer albo nadpis odebranego SMS-a, tak jak w swoich zwykłych wpisach.
+    const sender = broken.kind === 'sms_group' && typeof payload.from === 'string' ? payload.from : undefined;
     deps.integrationEvents.record({
       integrationId: broken.id, at: now, result: 'error', reason: BROKEN_CONFIG_REASON, logLimit: BROKEN_LOG_LIMIT,
       ...(inboundId !== undefined ? { inboundId } : {}),
+      ...(sender !== undefined ? { sourceIp: sender } : {}),
       ...(opts.messageId !== undefined ? { messageId: opts.messageId } : {}),
     });
     deps.notifier?.notify('integration_error', `integration:${broken.id}`, `${broken.name}: ${BROKEN_CONFIG_REASON}`, now, hourlyKey('konfiguracja', broken.id, now));
