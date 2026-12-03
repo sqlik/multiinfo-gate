@@ -575,6 +575,8 @@ export type SmsGroupOutcome =
 
 export interface SmsGroupPreview {
   senderAllowed: boolean; prefixMatched: boolean; body: string; recipients: string[]; text: string; parts: number; confirm: string | null; error: string | null;
+  /** Tryb `system`: na nadpis nie można odpowiedzieć, więc podgląd pokazuje zdanie o braku potwierdzenia zamiast „wyłączone”. */
+  confirmUnavailable: boolean;
 }
 
 /** Kontekst szablonu i warunku (spec 4.4): pola zdarzenia na wierzchu i pod `p`, do tego treść po prefiksie, prefiks, nadawca i odbiorcy. */
@@ -652,6 +654,8 @@ export function runSmsGroup(deps: PipelineDeps, integration: SmsGroupIntegration
 
   /** Potwierdzenie do nadawcy: zwykła wiadomość konta w wątku odebranej; jej awaria nie cofa rozesłania. */
   const confirm = (e: ConfirmEvent): string | null => {
+    // Na nadpis nie można odpowiedzieć: tryb `system` nie wysyła potwierdzenia, nawet gdy surowa konfiguracja je włącza.
+    if (config.mode === 'system') return null;
     if (!config.confirm.enabled) return null;
     try {
       const [sent] = submitMessages(deps, authFromKey(key), {
@@ -697,13 +701,14 @@ export function previewSmsGroup(engine: TemplateEngine, config: SmsGroupConfig, 
   const match = matchPrefix(event.text ?? '', config.prefix);
   const body = match.ok ? match.body : '';
   const recipients = sender !== null && match.ok ? groupRecipients(config, event.from) : [];
-  const base = { senderAllowed: sender !== null, prefixMatched: match.ok, body, recipients };
+  const confirmUnavailable = config.mode === 'system';
+  const base = { senderAllowed: sender !== null, prefixMatched: match.ok, body, recipients, confirmUnavailable };
   if (sender === null || !match.ok || recipients.length === 0) return { ...base, text: '', parts: 0, confirm: null, error: null };
   try {
     const text = renderGroupText(engine, config, buildGroupContext(event, body, sender, recipients, config, { name: 'podgląd' }, now));
     if (text === '') return { ...base, text: '', parts: 0, confirm: null, error: 'Treść SMS-a jest pusta.' };
     const fitted = fitPreview(text, config.overflow === 'truncate' ? config.maxParts : 9, shorten);
-    const confirm = config.confirm.enabled ? confirmText({ kind: 'sent', recipients: recipients.length }) : null;
+    const confirm = config.confirm.enabled && !confirmUnavailable ? confirmText({ kind: 'sent', recipients: recipients.length }) : null;
     return { ...base, text: fitted.text, parts: fitted.parts, confirm, error: null };
   } catch (e) {
     return { ...base, text: '', parts: 0, confirm: null, error: e instanceof Error ? e.message : String(e) };
