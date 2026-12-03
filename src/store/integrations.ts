@@ -241,28 +241,32 @@ export class IntegrationsRepo {
   }
 
   /**
-   * Grupy, które rezerwują prefiks, w kolejności pierwszeństwa: najpierw włączone, potem starsze, potem
-   * według identyfikatora. Wszystkie konta i klucze. Grupa z konfiguracją, która nie przechodzi sprawdzenia,
-   * nie rezerwuje prefiksu.
+   * Grupy, które rezerwują prefiks, w kolejności pierwszeństwa: najpierw zdolne do działania (włączone przy
+   * czynnym kluczu, czyli nieodwołanym i ważnym w chwili `now`), potem starsze, potem według identyfikatora.
+   * Grupa przy martwym kluczu nadal rezerwuje prefiks, ale nie zatrzymuje grupy, która działa. Wszystkie konta
+   * i klucze. Grupa z konfiguracją, która nie przechodzi sprawdzenia, nie rezerwuje prefiksu.
    */
-  private reservingGroups(): GroupRow[] {
+  private reservingGroups(now: Date): GroupRow[] {
     const raws = this.db.prepare(
-      `SELECT ${COLUMNS} FROM integrations WHERE kind = 'sms_group' ORDER BY enabled DESC, created_at, id`,
-    ).all() as Raw[];
+      `SELECT ${I_COLUMNS} FROM integrations i LEFT JOIN api_keys k ON k.id = i.api_key_id
+        WHERE i.kind = 'sms_group'
+        ORDER BY (i.enabled = 1 AND k.id IS NOT NULL AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)) DESC,
+                 i.created_at, i.id`,
+    ).all(now.toISOString()) as Raw[];
     return rowsOf(raws).filter(isSmsGroup).filter(reservesPrefix);
   }
 
   /** Grupa, która rezerwuje ten sam prefiks (po `foldText`), z pominięciem grupy `exceptId`; sprawdzenie unikalności. */
-  prefixTaken(prefix: string, exceptId: number | null): { id: number; name: string } | null {
-    const holder = this.reservingGroups().find((g) => g.id !== exceptId && samePrefix(g.config.prefix, prefix));
+  prefixTaken(prefix: string, exceptId: number | null, now: Date): { id: number; name: string } | null {
+    const holder = this.reservingGroups(now).find((g) => g.id !== exceptId && samePrefix(g.config.prefix, prefix));
     return holder ? { id: holder.id, name: holder.name } : null;
   }
 
   /** Nazwa grupy, która zachowała prefiks grupy `id`, do przyczyny „prefiks używany przez grupę …”. */
-  prefixHolderName(id: number): string | null {
+  prefixHolderName(id: number, now: Date): string | null {
     const group = this.get(id);
     if (!group || !isSmsGroup(group) || group.config.prefix === '') return null;
-    return this.prefixTaken(group.config.prefix, id)?.name ?? null;
+    return this.prefixTaken(group.config.prefix, id, now)?.name ?? null;
   }
 
   /**
@@ -270,12 +274,12 @@ export class IntegrationsRepo {
    * pierwsza grupa w kolejności pierwszeństwa, a pozostałe dostają trwały znacznik. Start bramki wywołuje to
    * po migracjach; bez duplikatów niczego nie zmienia. Zwraca oznaczone grupy razem z grupą, która zachowała prefiks.
    */
-  markPrefixDuplicates(): Array<{ id: number; holderId: number }> {
+  markPrefixDuplicates(now: Date): Array<{ id: number; holderId: number }> {
     return this.db.transaction(() => {
       const holders = new Map<string, number>();
       const marked: Array<{ id: number; holderId: number }> = [];
       const mark = this.db.prepare('UPDATE integrations SET prefix_duplicate = 1 WHERE id = ?');
-      for (const g of this.reservingGroups()) {
+      for (const g of this.reservingGroups(now)) {
         const key = foldText(g.config.prefix);
         const holderId = holders.get(key);
         if (holderId === undefined) {

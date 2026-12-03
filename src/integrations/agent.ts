@@ -416,10 +416,10 @@ function findGroup(deps: AgentDeps, ctx: ConnectionContext, query: string): { gr
  * i otrzymuje przyczynę. Prefiks jest unikalny w całej bramce, dlatego nazwę grupy, która go zachowała, agent otrzymuje
  * tylko wtedy, gdy ta grupa należy do jego klucza.
  */
-function refuseBrokenGroup(deps: AgentDeps, ctx: ConnectionContext, group: SmsGroupIntegration): void {
+function refuseBrokenGroup(deps: AgentDeps, ctx: ConnectionContext, group: SmsGroupIntegration, now: Date): void {
   const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
   if (problem === null) return;
-  const taken = problem === 'duplicate' ? deps.integrations.prefixTaken(group.config.prefix, group.id) : null;
+  const taken = problem === 'duplicate' ? deps.integrations.prefixTaken(group.config.prefix, group.id, now) : null;
   const holder = taken !== null && deps.integrations.get(taken.id)?.apiKeyId === ctx.key.id ? taken.name : null;
   throw new AgentError('group_unknown', `Grupa ${group.name} nie działa: ${prefixProblemReason(problem, holder)}. Prefiks grupy ustawia administrator bramki.`);
 }
@@ -450,7 +450,7 @@ export function prepareGroup(
 ): { preview: GroupPreview; recipients: GroupMember[]; confirm: string | null } {
   const schedule = scheduleOf(input.startAt, now);
   const { group, names } = findGroup(deps, ctx, input.group);
-  refuseBrokenGroup(deps, ctx, group);
+  refuseBrokenGroup(deps, ctx, group, now);
   const members = groupMembers(group.config);
   if (members.length === 0) {
     throw new AgentError('group_empty', `Grupa ${group.name} nie zawiera odbiorców. Listę uzupełnia administrator w panelu bramki.`);
@@ -625,7 +625,7 @@ function sendGroup(deps: AgentDeps, ctx: ConnectionContext, draftId: string, pay
   }
   const group = row as SmsGroupIntegration;
   // Grupa mogła zostać oznaczona jako duplikat albo zmieniona w bazie od chwili podglądu.
-  refuseBrokenGroup(deps, ctx, group);
+  refuseBrokenGroup(deps, ctx, group, now);
   const count = payload.to.length;
   const label = `Wyślij SMS do grupy ${group.name}`;
   const groupNote: Noter = (result, extra = {}) => {

@@ -160,12 +160,23 @@ describe('grupy z problemem prefiksu', () => {
 
   it('8. duplikat na innym kluczu: SMS należy do grupy, która zachowała prefiks, a duplikat zapisuje przyczynę', async () => {
     const duplikat = groupOn(crm, 'Alarmy zapasowe', { mode: 'system', origs: ['Serwis-Net'], prefix: 'KOD7319' }, { createdAt: new Date(NOW.getTime() + 1000) });
-    expect(integrations.markPrefixDuplicates()).toEqual([{ id: duplikat, holderId: alarmy }]);
+    expect(integrations.markPrefixDuplicates(NOW)).toEqual([{ id: duplikat, holderId: alarmy }]);
     const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
     expect(row.ownerKeyId).toBe(monitoring);
     expect(deliveries(row.id)).toEqual([[monitoring, null]]);
     expect(sentCount()).toBe(2);
     expect(log(duplikat)).toEqual([['error', 'prefiks używany przez grupę Alarmy serwerowni']]);
     expect(notified.map((n) => n[2])).toEqual(['Alarmy zapasowe: prefiks używany przez grupę Alarmy serwerowni']);
+  });
+
+  it('9. grupa na odwołanym kluczu nie zatrzymuje po starcie działającej grupy z tym samym prefiksem', async () => {
+    const oldKey = deps.apiKeys.insert(keyInput(accountId, { name: 'Monitoring 2025', keyPrefix: 'mon0', webhookUrl: null, inboundSubscribed: 0 }));
+    const stara = groupOn(oldKey, 'Alarmy serwerowni 2025', { mode: 'system', origs: ['Serwis-Net'], prefix: 'kod7319' }, { createdAt: new Date('2025-06-01T08:00:00Z') });
+    deps.apiKeys.revoke(oldKey);
+    expect(integrations.markPrefixDuplicates(NOW)).toEqual([{ id: stara, holderId: alarmy }]);
+    const row = await receive({ sender: 'Serwis-Net', content: 'kod7319: awaria UPS' });
+    expect(row.ownerKeyId).toBe(monitoring);
+    expect(deliveries(row.id)).toEqual([[monitoring, null]]);
+    expect(sentCount()).toBe(2);
   });
 });

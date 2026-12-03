@@ -79,7 +79,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     if (!isSmsGroup(row)) return null;
     const problem = prefixProblem(row.config, row.prefixDuplicate === 1);
     if (problem === null) return null;
-    return prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id) : null);
+    return prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(row.id, now()) : null);
   };
 
   const viewOf = (row: IntegrationRow, since: Date): IntegrationView => {
@@ -490,7 +490,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
       // Unikalność prefiksu sprawdza wyłącznie zapis, w jednej transakcji z zapisem; „Sprawdź” pokazuje próbkę także z zajętym prefiksem.
       // Edytowana grupa nie koliduje sama ze sobą, a duplikat koliduje z grupą, która zachowała prefiks.
       const outcome = deps.integrations.transaction(() => {
-        const taken = deps.integrations.prefixTaken(built.config.prefix, row?.id ?? null);
+        const taken = deps.integrations.prefixTaken(built.config.prefix, row?.id ?? null, now());
         return taken === null ? { page: save({ config: built.config, keyId: key.keyId, accountId: key.accountId, v }) } : { taken };
       });
       if ('taken' in outcome) return fail(`Prefiks „${built.config.prefix}” jest już używany przez grupę ${outcome.taken.name}. Prefiks musi być unikalny w bramce.`);
