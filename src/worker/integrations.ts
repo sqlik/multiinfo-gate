@@ -211,4 +211,9 @@ function runGroup(deps: IntegrationEmitDeps, integration: SmsGroupIntegration, e
     deps.notifier?.notify('integration_throttled', `integration:${integration.id}`, `${integration.name}: przekroczony limit ${limit} w ${windowMinutes} min`, now);
   }
   if (out.kind === 'error' || out.kind === 'unavailable') notifyError(out.detail);
+  // Tryb „Nadawca z systemu”: prefiks jest jedynym sekretem grupy, więc SMS od uprawnionego nadpisu bez prefiksu
+  // może być próbą jego odgadnięcia. Limit powiadomień reguły „Błąd integracji” chroni przed zalewem.
+  if (out.kind === 'skipped' && out.reason === 'no_prefix' && integration.config.mode === 'system') {
+    notifyError(`SMS od uprawnionego nadpisu ${event.from} bez prefiksu grupy`);
+  }
 }
