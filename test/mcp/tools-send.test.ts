@@ -100,6 +100,8 @@ describe('narzędzia wysyłki przez POST /mcp', () => {
     expect(byName.get('cancel_message')!._meta).toBeUndefined();
     expect(byName.get('prepare_sms')!.title).toBe('Przygotuj SMS');
     expect(byName.get('prepare_sms')!.inputSchema.properties.text.description).toBe('Treść SMS-a');
+    expect(byName.get('prepare_group_sms')!.inputSchema.properties.group.description)
+      .toBe('Nazwa albo prefiks grupy SMS, na przykład SERWIS. Grupę w trybie „Nadawca z systemu” wskazuje wyłącznie nazwa.');
   });
 
   it('cancel_message i instrukcje serwera nie obiecują anulowania SMS-a przekazanego do sieci', async () => {

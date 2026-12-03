@@ -91,6 +91,17 @@ export function previewOutbound(engine: TemplateEngine, config: OutboundConfig, 
   }
 }
 
+/** Powód wpisu w dzienniku integracji, której konfiguracja nie przechodzi sprawdzenia. */
+export const BROKEN_CONFIG_REASON = 'konfiguracja nie przechodzi sprawdzenia';
+/** Bez konfiguracji nie ma własnego limitu dziennika, dlatego obowiązuje domyślny limit nowej integracji. */
+export const BROKEN_LOG_LIMIT = 200;
+/**
+ * Klucz powiadomienia powtarzalnego (zła konfiguracja, SMS bez prefiksu): kolejka przyjmuje jeden wpis na klucz,
+ * więc zalew daje najwyżej jedno powiadomienie na integrację w godzinie. Limit reguły „Błąd integracji” jest
+ * wspólny dla wszystkich integracji, dlatego bez tego klucza jedna grupa mogłaby wyciszyć błędy pozostałych.
+ */
+const hourlyKey = (kind: string, integrationId: number, now: Date): string => `${kind}:${integrationId}:${Math.floor(now.getTime() / 3_600_000)}`;
+
 /**
  * Dostawy do integracji wychodzących klucza dla zdarzenia; każda ma własną kolejkę i ponowienia.
  * Webhook klucza działa obok, niezależnie. Zwraca identyfikatory utworzonych dostaw.
@@ -101,6 +112,22 @@ export function emitIntegrations(
 ): number[] {
   const log = deps.log ?? silentLogger;
   const ids: number[] = [];
+  // Integracja z konfiguracją, która nie przechodzi sprawdzenia, nie działa, ale nie może zatrzymać odbioru
+  // ani pozostałych integracji: zostawia wpis w dzienniku i powiadomienie, a administrator ją wyłącza albo usuwa.
+  for (const broken of deps.integrations.brokenOutboundFor(apiKeyId, event)) {
+    if (broken.kind === 'sms_group' && broken.serviceId !== null && payload.serviceId !== broken.serviceId) continue;
+    const inboundId = opts.inboundId ?? (broken.kind === 'sms_group' && typeof payload.id === 'string' ? payload.id : undefined);
+    // Grupa podaje w kolumnie „Nadawca” numer albo nadpis odebranego SMS-a, tak jak w swoich zwykłych wpisach.
+    const sender = broken.kind === 'sms_group' && typeof payload.from === 'string' ? payload.from : undefined;
+    deps.integrationEvents.record({
+      integrationId: broken.id, at: now, result: 'error', reason: BROKEN_CONFIG_REASON, logLimit: BROKEN_LOG_LIMIT,
+      ...(inboundId !== undefined ? { inboundId } : {}),
+      ...(sender !== undefined ? { sourceIp: sender } : {}),
+      ...(opts.messageId !== undefined ? { messageId: opts.messageId } : {}),
+    });
+    deps.notifier?.notify('integration_error', `integration:${broken.id}`, `${broken.name}: ${BROKEN_CONFIG_REASON}`, now, hourlyKey('konfiguracja', broken.id, now));
+    log.warn('integracja.konfiguracja', { integrationId: broken.id });
+  }
   for (const integration of deps.integrations.listOutboundFor(apiKeyId, event)) {
     if (integration.kind === 'sms_group') {
       // Grupa z wybraną usługą nasłuchuje tylko jej; SMS z innej usługi klucza nie dotyczy tej grupy.
@@ -193,4 +220,10 @@ function runGroup(deps: IntegrationEmitDeps, integration: SmsGroupIntegration, e
     deps.notifier?.notify('integration_throttled', `integration:${integration.id}`, `${integration.name}: przekroczony limit ${limit} w ${windowMinutes} min`, now);
   }
   if (out.kind === 'error' || out.kind === 'unavailable') notifyError(out.detail);
+  // Tryb „Nadawca z systemu”: prefiks jest jedynym sekretem grupy, więc SMS od uprawnionego nadpisu bez prefiksu
+  // może być próbą jego odgadnięcia. Klucz godzinowy ogranicza zalew do jednego powiadomienia na grupę w godzinie.
+  if (out.kind === 'skipped' && out.reason === 'no_prefix' && integration.config.mode === 'system') {
+    deps.notifier?.notify('integration_error', `integration:${integration.id}`,
+      `${integration.name}: SMS od uprawnionego nadpisu ${event.from} bez prefiksu grupy`, now, hourlyKey('bez-prefiksu', integration.id, now));
+  }
 }

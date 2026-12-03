@@ -50,6 +50,7 @@ const make = (config: Partial<SmsGroupConfig> & { name?: string }, storePayloads
   return integrations.get(id) as SmsGroupIntegration;
 };
 const lists = (over: Partial<SmsGroupConfig> & { name?: string } = {}) => make({ senders: [{ phone: '48601000001', name: 'Ania' }], recipients: [{ phone: '48601000002', name: 'Marek' }, { phone: '48601000003', name: '' }], prefix: 'serwis', ...over });
+const system = (over: Partial<SmsGroupConfig> & { name?: string } = {}) => make({ mode: 'system', origs: ['Firma X'], recipients: [{ phone: '48601000002', name: 'Marek' }, { phone: '48601000003', name: '' }], prefix: 'Alert', ...over });
 const events = (id: number) => deps.integrationEvents.list(id, 10).map((e) => [e.result, e.reason]);
 const allMessages = () => deps.messages.list({ limit: 50, offset: 0 });
 
@@ -184,7 +185,7 @@ describe('previewSmsGroup', () => {
   it('pokazuje nadawcę, prefiks, odbiorców, treść, części i potwierdzenie bez zapisu', () => {
     const g = lists({ confirm: { enabled: true } });
     const p = previewSmsGroup(deps.engine, g.config, event(), NOW);
-    expect(p).toEqual({ senderAllowed: true, prefixMatched: true, body: 'jutro odprawa 8:00', recipients: ['48601000002', '48601000003'], text: 'jutro odprawa 8:00', parts: 1, confirm: 'Wysłano do 2 odbiorców', error: null });
+    expect(p).toEqual({ senderAllowed: true, prefixMatched: true, body: 'jutro odprawa 8:00', recipients: ['48601000002', '48601000003'], text: 'jutro odprawa 8:00', parts: 1, confirm: 'Wysłano do 2 odbiorców', error: null, confirmUnavailable: false });
     expect(previewSmsGroup(deps.engine, lists().config, event({ from: '48601000009', text: 'halo' }), NOW)).toMatchObject({ senderAllowed: false, prefixMatched: false, recipients: [], text: '', confirm: null });
     expect(deps.integrationEvents.list(g.id, 5)).toHaveLength(0);
     expect(allMessages()).toHaveLength(0);
@@ -198,5 +199,50 @@ describe('previewSmsGroup', () => {
     expect(broken.error).toBeTruthy();
     const long = previewSmsGroup(deps.engine, lists({ name: 'D', overflow: 'reject' }).config, event({ text: `serwis ${'x'.repeat(400)}` }), NOW);
     expect(long.parts).toBeGreaterThan(1);
+  });
+});
+
+describe('tryb „Nadawca z systemu”', () => {
+  it('rozsyła SMS od nadpisu bez prefiksu Alert', () => {
+    const g = system();
+    const out = runSmsGroup(deps, g, event({ from: 'FirmaX', text: 'Alert: System downtime detected' }), NOW);
+    expect(out).toMatchObject({ kind: 'sent', recipients: ['48601000002', '48601000003'], text: 'System downtime detected', confirmId: null });
+    expect(events(g.id)).toEqual([['sent', '2 odbiorców']]);
+  });
+  it('numer telefonu w trybie system jest spoza listy', () => {
+    const g = system();
+    expect(runSmsGroup(deps, g, event({ from: '48601000001', text: 'Alert: test' }), NOW)).toEqual({ kind: 'skipped', reason: 'sender_not_allowed' });
+    expect(events(g.id)).toEqual([['skipped', 'nadawca spoza listy: 48601000001']]);
+  });
+  it('brak prefiksu Alert to pominięcie', () => {
+    const g = system();
+    expect(runSmsGroup(deps, g, event({ from: 'FirmaX', text: 'System downtime' }), NOW)).toEqual({ kind: 'skipped', reason: 'no_prefix' });
+    expect(events(g.id)).toEqual([['skipped', 'bez prefiksu']]);
+  });
+  it('sender_body podpisuje nadpisem w zapisie administratora', () => {
+    const out = runSmsGroup(deps, system({ text: { mode: 'sender_body' } }), event({ from: 'FirmaX', text: 'Alert: System downtime detected' }), NOW);
+    expect(out).toMatchObject({ kind: 'sent', text: 'Firma X: System downtime detected' });
+  });
+  it('potwierdzenie nigdy nie trafia na nadpis, nawet przy włączonym potwierdzeniu w surowej konfiguracji', () => {
+    const g = system();
+    const out = runSmsGroup(deps, { ...g, config: { ...g.config, confirm: { enabled: true } } }, event({ from: 'FirmaX', text: 'Alert: test' }), NOW);
+    expect(out).toMatchObject({ kind: 'sent', confirmId: null });
+    expect(allMessages()).toHaveLength(2);
+    expect(events(g.id)).toEqual([['sent', '2 odbiorców']]);
+  });
+  it('błąd wysyłki w trybie system też nie wysyła potwierdzenia', () => {
+    const g = system({ overflow: 'reject' });
+    const out = runSmsGroup(deps, { ...g, config: { ...g.config, confirm: { enabled: true } } }, event({ from: 'FirmaX', text: `Alert ${'x'.repeat(400)}` }), NOW);
+    expect(out).toMatchObject({ kind: 'error', code: 'too_many_parts' });
+    expect(allMessages()).toHaveLength(0);
+    expect(events(g.id).filter(([, reason]) => String(reason).startsWith('potwierdzenie'))).toEqual([]);
+  });
+  it('podgląd w trybie system: nadawca dopuszczony, prefiks pasuje, potwierdzenie niedostępne', () => {
+    const g = system();
+    const p = previewSmsGroup(deps.engine, { ...g.config, confirm: { enabled: true } }, event({ from: 'FirmaX', text: 'Alert: test' }), NOW);
+    expect(p).toMatchObject({ senderAllowed: true, prefixMatched: true, confirm: null, confirmUnavailable: true });
+    expect(previewSmsGroup(deps.engine, g.config, event({ from: '48601000001', text: 'Alert: test' }), NOW)).toMatchObject({ senderAllowed: false, confirmUnavailable: true });
+    expect(previewSmsGroup(deps.engine, lists().config, event(), NOW)).toMatchObject({ confirmUnavailable: false });
+    expect(previewSmsGroup(deps.engine, lists().config, event({ from: '48601000009' }), NOW)).toMatchObject({ confirmUnavailable: false });
   });
 });

@@ -27,7 +27,7 @@ export const SMS_ONLY_EVENTS: NotificationEvent[] = ['mail_undeliverable'];
 export const SMS_DEFAULT_ON: NotificationEvent[] = ['m365_disconnected', 'mail_undeliverable'];
 
 const LABELS: Record<NotificationEvent, [string, string]> = {
-  integration_error: ['Błąd integracji', 'pusta treść, brak numeru, błąd szablonu, odrzucone uwierzytelnienie, błąd ładunku'],
+  integration_error: ['Błąd integracji', 'pusta treść, brak numeru, błąd szablonu, odrzucone uwierzytelnienie, błąd ładunku, błąd konfiguracji, SMS od nadpisu bez prefiksu grupy'],
   integration_throttled: ['Limit burzy przekroczony', 'integracja odrzuca nadmiar zdarzeń w oknie czasu'],
   webhook_undelivered: ['Webhook niedostarczony', 'dostawa do aplikacji nieudana po wszystkich ponowieniach'],
   certificate_expiring: ['Certyfikat konta wygasa', 'według progów dni z parametrów'],

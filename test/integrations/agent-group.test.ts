@@ -88,6 +88,16 @@ describe('prepareGroup', () => {
     expect(recipients.map((r) => r.phone)).toEqual(['48601000031', '48601000032', '48601000033']);
   });
 
+  it('tryb system: odbiorcami są numery z listy odbiorców', () => {
+    group('Alarmy serwerowni', {
+      mode: 'system', prefix: 'Alert', origs: ['Dyspozytor'],
+      recipients: [{ phone: '48601000051', name: 'Dyżur IT' }, { phone: '48601000052', name: '' }],
+    });
+    const { preview, recipients } = prepare('Alarmy serwerowni');
+    expect(preview.recipients).toBe(2);
+    expect(recipients.map((r) => r.phone)).toEqual(['48601000051', '48601000052']);
+  });
+
   it('pusta lista odbiorców: group_empty', () => {
     setGroup(serwis, { recipients: [] });
     expect(agentError(() => prepare()).code).toBe('group_empty');

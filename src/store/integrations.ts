@@ -33,11 +33,37 @@ interface Raw {
 /** Kolumna `secrets_enc` nie jest tu wymieniona - sekrety nie opuszczają bazy poza `secrets()`. */
 const COLUMNS = 'id, name, kind, api_key_id, service_id, orig, preset, enabled, hook_id, config, store_payloads, last_event_at, created_at, updated_at';
 
-const toRow = (r: Raw): IntegrationRow => ({
-  id: r.id, name: r.name, kind: r.kind, apiKeyId: r.api_key_id, serviceId: r.service_id, orig: r.orig, preset: r.preset,
-  enabled: r.enabled, hookId: r.hook_id, config: parseConfig(r.kind, JSON.parse(r.config)), storePayloads: r.store_payloads,
-  lastEventAt: r.last_event_at, createdAt: r.created_at, updatedAt: r.updated_at,
-});
+/**
+ * Integracja, której konfiguracja nie przechodzi sprawdzenia: zapisana poza panelem albo przez nowszą wersję
+ * bramki (powrót do starszej). Bramka jej nie uruchamia, a panel pozwala ją tylko wyłączyć albo usunąć.
+ */
+export interface BrokenIntegration {
+  id: number; name: string; kind: IntegrationKind; apiKeyId: number; serviceId: string | null; preset: string; enabled: 0 | 1;
+}
+
+/** Konfiguracja wiersza albo null, gdy nie przechodzi schematu. Jeden zły wiersz nie przerywa odczytu pozostałych. */
+const configOf = (r: Raw): IntegrationConfig | null => {
+  try {
+    return parseConfig(r.kind, JSON.parse(r.config));
+  } catch {
+    return null;
+  }
+};
+
+const toRow = (r: Raw): IntegrationRow | null => {
+  const config = configOf(r);
+  return config === null ? null : {
+    id: r.id, name: r.name, kind: r.kind, apiKeyId: r.api_key_id, serviceId: r.service_id, orig: r.orig, preset: r.preset,
+    enabled: r.enabled, hookId: r.hook_id, config, storePayloads: r.store_payloads,
+    lastEventAt: r.last_event_at, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+};
+
+const rowsOf = (raws: Raw[]): IntegrationRow[] => raws.map(toRow).filter((r): r is IntegrationRow => r !== null);
+
+const brokenOf = (raws: Raw[]): BrokenIntegration[] => raws.filter((r) => configOf(r) === null).map((r) => ({
+  id: r.id, name: r.name, kind: r.kind, apiKeyId: r.api_key_id, serviceId: r.service_id, preset: r.preset, enabled: r.enabled,
+}));
 
 export const isInbound = (r: IntegrationRow): r is IntegrationRow & { config: InboundConfig } => r.kind === 'webhook_in';
 export const isOutbound = (r: IntegrationRow): r is IntegrationRow & { config: OutboundConfig } => r.kind === 'webhook_out';
@@ -98,7 +124,18 @@ export class IntegrationsRepo {
 
   get(id: number): IntegrationRow | undefined {
     const row = this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE id = ?`).get(id) as Raw | undefined;
-    return row ? toRow(row) : undefined;
+    return (row && toRow(row)) ?? undefined;
+  }
+
+  /** Integracja o tym identyfikatorze, o ile jej konfiguracja nie przechodzi sprawdzenia. */
+  getBroken(id: number): BrokenIntegration | undefined {
+    const row = this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE id = ?`).get(id) as Raw | undefined;
+    return row ? brokenOf([row])[0] : undefined;
+  }
+
+  /** Wszystkie integracje, których konfiguracja nie przechodzi sprawdzenia, według nazwy. */
+  broken(): BrokenIntegration[] {
+    return brokenOf(this.db.prepare(`SELECT ${COLUMNS} FROM integrations ORDER BY name`).all() as Raw[]);
   }
 
   /**
@@ -108,27 +145,36 @@ export class IntegrationsRepo {
   getOwned(id: number, apiKeyId: number, kind: IntegrationKind): IntegrationRow | undefined {
     const row = this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE id = ? AND api_key_id = ? AND kind = ?`)
       .get(id, apiKeyId, kind) as Raw | undefined;
-    return row ? toRow(row) : undefined;
+    return (row && toRow(row)) ?? undefined;
   }
 
   getByHookId(hookId: string): IntegrationRow | undefined {
     const row = this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE hook_id = ?`).get(hookId) as Raw | undefined;
-    return row ? toRow(row) : undefined;
+    return (row && toRow(row)) ?? undefined;
   }
 
   list(): IntegrationRow[] {
-    return (this.db.prepare(`SELECT ${COLUMNS} FROM integrations ORDER BY name`).all() as Raw[]).map(toRow);
+    return rowsOf(this.db.prepare(`SELECT ${COLUMNS} FROM integrations ORDER BY name`).all() as Raw[]);
   }
 
   listForKey(apiKeyId: number): IntegrationRow[] {
-    return (this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE api_key_id = ? ORDER BY name`).all(apiKeyId) as Raw[]).map(toRow);
+    return rowsOf(this.db.prepare(`SELECT ${COLUMNS} FROM integrations WHERE api_key_id = ? ORDER BY name`).all(apiKeyId) as Raw[]);
   }
 
   /** Włączone wychodzące klucza nasłuchujące zdarzenia. Filtr po zdarzeniu w JSON, żeby nie parsować wszystkich. */
   listOutboundFor(apiKeyId: number, event: OutboundEvent): IntegrationRow[] {
-    return (this.db.prepare(
+    return rowsOf(this.outboundRaws(apiKeyId, event));
+  }
+
+  /** Włączone wychodzące i grupy klucza nasłuchujące zdarzenia, których konfiguracja nie przechodzi sprawdzenia. */
+  brokenOutboundFor(apiKeyId: number, event: OutboundEvent): BrokenIntegration[] {
+    return brokenOf(this.outboundRaws(apiKeyId, event));
+  }
+
+  private outboundRaws(apiKeyId: number, event: OutboundEvent): Raw[] {
+    return this.db.prepare(
       `SELECT ${COLUMNS} FROM integrations i WHERE i.api_key_id = ? AND ${OUTBOUND_LISTENER_SQL} ORDER BY i.name`,
-    ).all(apiKeyId, event, event) as Raw[]).map(toRow);
+    ).all(apiKeyId, event, event) as Raw[];
   }
 
   /**

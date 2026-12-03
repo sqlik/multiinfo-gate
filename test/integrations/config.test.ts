@@ -4,6 +4,7 @@ import {
   defaultPowerAutomateConfig, defaultSmsGroupConfig, parseConfig,
 } from '../../src/integrations/config.ts';
 import { isAgent, isMailIn, isSmsGroup } from '../../src/store/integrations.ts';
+import { ORIG_MAX, isValidOrig } from '../../src/text/phone.ts';
 
 const outbound = () => ({ ...defaultOutboundConfig(), url: 'https://example.invalid/hook' });
 
@@ -134,7 +135,34 @@ describe('sms_group', () => {
     expect(isSmsGroup({ kind: 'sms_group' } as never)).toBe(true);
     expect(isSmsGroup({ kind: 'mail_in' } as never)).toBe(false);
     expect(INTEGRATION_KINDS).toContain('sms_group');
-    expect(GROUP_LIMITS).toEqual({ senders: 100, recipients: 500, members: 500, prefix: 20, name: 40 });
+    expect(GROUP_LIMITS).toEqual({ senders: 100, recipients: 500, members: 500, prefix: 20, name: 40, origs: 10, origLength: 11, systemPrefixMin: 5 });
+  });
+});
+
+describe('sms_group w trybie system', () => {
+  const system = () => ({ ...defaultSmsGroupConfig(), mode: 'system', origs: ['Firma'], prefix: 'Alert' });
+  it('zapis sprzed 1.14 bez pola origs wczytuje się z pustą listą nadpisów', () => {
+    const { origs: _, ...old } = defaultSmsGroupConfig();
+    expect(parseConfig('sms_group', old).origs).toEqual([]);
+  });
+  it('tryb system z nadpisem i prefiksem od 5 znaków przechodzi, a nadpis jest przycinany', () => {
+    expect(parseConfig('sms_group', system())).toMatchObject({ mode: 'system', origs: ['Firma'], prefix: 'Alert', confirm: { enabled: false } });
+    expect(parseConfig('sms_group', { ...system(), origs: [' Firma X '] }).origs).toEqual(['Firma X']);
+  });
+  it('tryb system odrzuca krótki albo pusty prefiks i włączone potwierdzenie', () => {
+    expect(() => parseConfig('sms_group', { ...system(), prefix: 'Alrt' })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), prefix: '' })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), confirm: { enabled: true } })).toThrow();
+  });
+  it('odrzuca nadpis bez litery, dłuższy niż 11 znaków, ze znakiem sterującym i ponad 10 nadpisów', () => {
+    expect(() => parseConfig('sms_group', { ...system(), origs: ['8080'] })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), origs: ['Dyspozytor12'] })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), origs: ['Fir\u0007ma'] })).toThrow();
+    expect(() => parseConfig('sms_group', { ...system(), origs: Array.from({ length: 11 }, (_, i) => `Firma${i}`) })).toThrow();
+  });
+  it('krótki prefiks i potwierdzenie poza trybem system nadal przechodzą', () => {
+    expect(parseConfig('sms_group', { ...defaultSmsGroupConfig(), prefix: 'sms', confirm: { enabled: true } }).prefix).toBe('sms');
   });
 });
 
@@ -185,5 +213,13 @@ describe('agent', () => {
   it('isAgent rozpoznaje rodzaj po wierszu', () => {
     expect(isAgent({ kind: 'agent' } as never)).toBe(true);
     expect(isAgent({ kind: 'power_automate' } as never)).toBe(false);
+  });
+});
+
+describe('limit długości nadpisu', () => {
+  it('GROUP_LIMITS.origLength jest limitem, który sprawdza walidacja nadpisu', () => {
+    expect(GROUP_LIMITS.origLength).toBe(ORIG_MAX);
+    expect(isValidOrig('A'.repeat(ORIG_MAX))).toBe(true);
+    expect(isValidOrig('A'.repeat(ORIG_MAX + 1))).toBe(false);
   });
 });

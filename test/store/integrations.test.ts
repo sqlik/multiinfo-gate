@@ -11,9 +11,10 @@ const NOW = new Date('2026-09-02T10:00:00Z');
 let repo: IntegrationsRepo;
 let apiKeyId: number;
 let accountId: number;
+let db: ReturnType<typeof openDatabase>;
 
 beforeEach(() => {
-  const db = openDatabase(':memory:');
+  db = openDatabase(':memory:');
   const key = randomBytes(32);
   accountId = new AccountsRepo(db, key).insert(accountInput());
   apiKeyId = new ApiKeysRepo(db, key).insert({
@@ -127,5 +128,38 @@ describe('IntegrationsRepo', () => {
   });
   it('newHookId ma 32 znaki base64url', () => {
     expect(newHookId()).toMatch(/^[A-Za-z0-9_-]{32}$/);
+  });
+});
+
+describe('IntegrationsRepo: konfiguracja, która nie przechodzi sprawdzenia', () => {
+  const group = (name: string) => repo.insert({
+    name, kind: 'sms_group', apiKeyId, serviceId: '24138', orig: null, preset: 'sms-grupa', enabled: 1,
+    config: { ...defaultSmsGroupConfig(), mode: 'system', origs: ['Firma X'], recipients: [{ phone: '48601000002', name: '' }], prefix: 'Alert' },
+    secrets: {}, storePayloads: 0, createdAt: NOW,
+  });
+  const breakConfig = (id: number) => db.prepare(`UPDATE integrations SET config = json_set(config, '$.confirm.enabled', json('true')) WHERE id = ?`).run(id);
+
+  it('odczyty pomijają taką integrację, a broken() i getBroken() ją zwracają', () => {
+    const good = group('A poprawna');
+    const bad = group('B popsuta');
+    breakConfig(bad);
+    expect(repo.list().map((r) => r.id)).toEqual([good]);
+    expect(repo.listForKey(apiKeyId).map((r) => r.id)).toEqual([good]);
+    expect(repo.listOutboundFor(apiKeyId, 'message.received').map((r) => r.id)).toEqual([good]);
+    expect(repo.get(bad)).toBeUndefined();
+    const broken = { id: bad, name: 'B popsuta', kind: 'sms_group', apiKeyId, serviceId: '24138', preset: 'sms-grupa', enabled: 1 };
+    expect(repo.broken()).toEqual([broken]);
+    expect(repo.getBroken(bad)).toEqual(broken);
+    expect(repo.getBroken(good)).toBeUndefined();
+    expect(repo.brokenOutboundFor(apiKeyId, 'message.received')).toEqual([broken]);
+    expect(repo.brokenOutboundFor(apiKeyId, 'message.delivered')).toEqual([]);
+  });
+
+  it('niepoprawny JSON konfiguracji też nie przerywa odczytu', () => {
+    const good = group('A poprawna');
+    const bad = group('B popsuta');
+    db.prepare(`UPDATE integrations SET config = '{' WHERE id = ?`).run(bad);
+    expect(repo.list().map((r) => r.id)).toEqual([good]);
+    expect(repo.broken().map((b) => b.id)).toEqual([bad]);
   });
 });

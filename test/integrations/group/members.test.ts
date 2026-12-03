@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSmsGroupConfig } from '../../../src/integrations/config.ts';
-import { groupRecipients, groupSender, memberLines, parseMemberLines } from '../../../src/integrations/group/members.ts';
+import { defaultSmsGroupConfig, parseConfig } from '../../../src/integrations/config.ts';
+import { foldText } from '../../../src/integrations/group/prefix.ts';
+import { normalizeSender } from '../../../src/text/phone.ts';
+import { groupRecipients, groupSender, memberLines, origKey, origLines, parseMemberLines, parseOrigLines } from '../../../src/integrations/group/members.ts';
 
 describe('parseMemberLines', () => {
   it('czyta numer i nazwę, normalizuje i usuwa powtórzenia', () => {
@@ -28,7 +30,7 @@ describe('parseMemberLines', () => {
   });
   it('wiersz dłuższy niż 200 znaków to błąd z numerem wiersza', () => {
     expect(parseMemberLines(`601000001 Ania\n601000002 ${'a'.repeat(30)}${' '.repeat(170)}x`, '48'))
-      .toEqual({ ok: false, error: 'Wiersz 2 listy numerów ma więcej niż 200 znaków.' });
+      .toEqual({ ok: false, error: 'Wiersz 2 listy numerów liczy więcej niż 200 znaków.' });
   });
   it('numer z nawiasami, kropkami i plusem, a nazwa od pierwszej litery', () => {
     expect(parseMemberLines('+48 (601) 000.001 Jan Kowalski', '48')).toEqual({ ok: true, members: [{ phone: '48601000001', name: 'Jan Kowalski' }] });
@@ -58,5 +60,71 @@ describe('groupSender i groupRecipients', () => {
     expect(groupSender(mixed, '48601000005')).toBeNull();
     expect(groupSender({ ...mixed, mode: 'closed' }, '48601000001')).toBeNull();
     expect(groupRecipients({ ...mixed, mode: 'closed' }, '48601000005')).toEqual(['48601000006']);
+  });
+});
+
+describe('nadpisy', () => {
+  it('origKey sprowadza nadpis do postaci z odbiornika, bez względu na wielkość liter', () => {
+    expect(origKey(' Firma X ')).toBe('firmax');
+    expect(origKey('INFOSMS')).toBe(origKey('infoSMS'));
+  });
+  it('parseOrigLines przycina, pomija puste wiersze i powtórzenia według origKey', () => {
+    expect(parseOrigLines('Dyspozytor\n infoSMS \nINFOSMS\n\nFirma X')).toEqual({ ok: true, origs: ['Dyspozytor', 'infoSMS', 'Firma X'] });
+  });
+  it.each(['8080', 'Dyspozytor12', 'Fir\u0007ma'])('parseOrigLines odrzuca %j zdaniem z nadpisem', (line) => {
+    expect(parseOrigLines(`Firma\n${line}`)).toEqual({ ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.` });
+  });
+  it('parseOrigLines nie powtarza w komunikacie wiersza dłuższego niż 200 znaków', () => {
+    expect(parseOrigLines(`Firma\n${'x'.repeat(5000)}`)).toEqual({ ok: false, error: 'Wiersz 2 listy nadpisów liczy więcej niż 200 znaków.' });
+  });
+  it('origLines zapisuje jeden nadpis w wierszu', () => {
+    expect(origLines(['Firma X', 'infoSMS'])).toBe('Firma X\ninfoSMS');
+  });
+  it('groupSender w trybie system: wielkość liter i spacje bez znaczenia, numer i obcy nadpis odrzucone', () => {
+    const config = { ...defaultSmsGroupConfig(), mode: 'system' as const, origs: ['Firma X', 'infoSMS'], prefix: 'Alert' };
+    expect(groupSender(config, 'FirmaX')).toEqual({ phone: 'FirmaX', name: 'Firma X' });
+    expect(groupSender(config, 'INFOSMS')).toEqual({ phone: 'INFOSMS', name: 'infoSMS' });
+    expect(groupSender(config, '48601000001')).toBeNull();
+    expect(groupSender(config, 'Inny')).toBeNull();
+  });
+  it('groupSender w trybie system nie dopuszcza numeru z listy nadawców, a tryb lists nie dopuszcza nadpisu', () => {
+    const config = { ...defaultSmsGroupConfig(), mode: 'system' as const, origs: ['Firma'], senders: [{ phone: '48601000001', name: 'Ania' }] };
+    expect(groupSender(config, '48601000001')).toBeNull();
+    expect(groupSender({ ...config, mode: 'lists' }, 'Firma')).toBeNull();
+  });
+  it('groupRecipients w trybie system to lista odbiorców', () => {
+    const config = { ...defaultSmsGroupConfig(), mode: 'system' as const, origs: ['Firma'], recipients: [{ phone: '48601000002', name: '' }] };
+    expect(groupRecipients(config, 'Firma')).toEqual(['48601000002']);
+  });
+});
+
+describe('nadpis z polskimi literami pasuje bez polskich znaków, jak prefiks', () => {
+  it('nadpis „Serwis Łódź” jest odrzucany przy zapisie albo pasuje do „Serwis Lodz” z odbiornika', () => {
+    const parsed = parseOrigLines('Serwis Łódź');
+    if (!parsed.ok) {
+      expect(parsed.error).toContain('Serwis Łódź');
+      return;
+    }
+    const config = parseConfig('sms_group', {
+      ...defaultSmsGroupConfig(), mode: 'system', origs: parsed.origs, prefix: 'kod7319', recipients: [{ phone: '48601000002', name: '' }],
+    });
+    const from = normalizeSender('Serwis Lodz', '48');
+    expect(foldText('Łódź')).toBe(foldText('Lodz'));
+    expect(groupSender(config, from)).toEqual({ phone: 'SerwisLodz', name: 'Serwis Łódź' });
+  });
+});
+
+describe('postać porównania nadpisu jest stała po normalizacji odbiornika', () => {
+  it('origKey(normalizeSender(x)) jest równe origKey(x) dla nadpisu z dwoma plusami', () => {
+    expect(origKey(normalizeSender('++Info', '48'))).toBe(origKey('++Info'));
+  });
+  it('nadpis „++Info” z listy dopuszcza ten sam nadpis z odbiornika', () => {
+    const config = parseConfig('sms_group', {
+      ...defaultSmsGroupConfig(), mode: 'system', origs: ['++Info'], prefix: 'kod7319', recipients: [{ phone: '48601000002', name: '' }],
+    });
+    expect(groupSender(config, normalizeSender('++Info', '48'))).not.toBeNull();
+  });
+  it('formularz zapisuje „+Info” i „++Info” raz, bo odbiornik nie odróżnia ich po zapisie', () => {
+    expect(parseOrigLines('+Info\n++Info')).toEqual({ ok: true, origs: ['+Info'] });
   });
 });

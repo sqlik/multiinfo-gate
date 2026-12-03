@@ -396,7 +396,9 @@ function findGroup(deps: AgentDeps, ctx: ConnectionContext, query: string): { gr
   const names = groups.map((g) => g.name);
   const wanted = foldText(query.trim());
   const byName = groups.filter((g) => foldText(g.name) === wanted);
-  const found = byName.length > 0 ? byName : groups.filter((g) => g.config.prefix !== '' && foldText(g.config.prefix) === wanted);
+  // W trybie „Nadawca z systemu” prefiks jest jedynym sekretem grupy, dlatego taką grupę agent znajduje wyłącznie po nazwie.
+  const found = byName.length > 0 ? byName
+    : groups.filter((g) => g.config.mode !== 'system' && g.config.prefix !== '' && foldText(g.config.prefix) === wanted);
   if (found.length === 1) return { group: found[0]!, names };
   if (found.length > 1) {
     throw new AgentError('group_ambiguous', `Nazwa „${query}” pasuje do kilku grup: ${found.map((g) => g.name).join(', ')}. Podaj pełną nazwę grupy.`);

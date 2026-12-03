@@ -86,6 +86,11 @@ z pliku CSV albo Excel do 50 000 odbiorców. Treść SMS-a składa się z pól p
 tym danych z pliku. Widok „Rozmowa z numerem” przedstawia wymianę SMS-ów z jednym klientem i pozwala
 odpowiedzieć w tym samym miejscu.
 
+Wersja 1.14 rozszerza SMS do grupy o tryb „Nadawca z systemu”. Grupa rozsyła w nim SMS-y od
+aplikacji, która wysyła wiadomości przez zewnętrzną usługę SMS, na przykład Twilio. Taka wiadomość
+przychodzi z nadpisu zamiast z numeru telefonu. Nadpis nie potwierdza tożsamości nadawcy, dlatego dostęp do grupy chroni
+obowiązkowy prefiks, a panel ostrzega o tym ryzyku przy konfiguracji grupy.
+
 ## Co trzeba mieć
 
 - Konto Multiinfo z użytkownikiem API i certyfikatem (`.pfx` z hasłem)

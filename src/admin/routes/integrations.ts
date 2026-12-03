@@ -7,7 +7,7 @@ import { checkMailbox } from '../../worker/mail-in.ts';
 import { mailConfigToValues, mailFormToConfig, mailFormValues, mailWarnings, needsAdvanced, sampleMail, type MailFormValues } from '../mail-form.ts';
 import { mailFormPage, type MailConnection, type MailFormOptions } from '../views/integration-mail.ts';
 import { groupConfigToValues, groupFormToConfig, groupFormValues, groupNeedsAdvanced, groupSampleEvent, type GroupFormValues } from '../group-form.ts';
-import { groupFormPage, type GroupFormOptions } from '../views/integration-group.ts';
+import { GROUP_MODE_LABELS, groupFormPage, type GroupFormOptions } from '../views/integration-group.ts';
 import { catalogFor, presetById, presetsFor, type Preset } from '../../integrations/presets/index.ts';
 import { buildPowerAutomateConnector, connectorAddress } from '../../api/power-automate.ts';
 import { keyUsable } from '../../api/submit.ts';
@@ -23,8 +23,8 @@ import { needsWarning } from '../../agents/scopes.ts';
 import { PRIVATE_MAIL_MESSAGE, PRIVATE_TARGET_MESSAGE, hostTarget, systemResolver, webhookTarget } from '../../net/private-address.ts';
 import { guardedConnect, type MailboxAuth } from '../../integrations/mail/client.ts';
 import { imapTarget, m365MailboxAuth } from '../../m365/mailbox.ts';
-import type { IntegrationRow } from '../../store/integrations.ts';
-import { buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
+import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
+import { BROKEN_LOG_LIMIT, buildOutboundContext, previewOutbound } from '../../worker/integrations.ts';
 import { formToConfig, formValues, type ExistingSecrets } from '../integration-form.ts';
 import { detectSimple, hasSimple, simpleDefaults, simpleLabels, simpleToValues, simpleValuesFromBody, type SimpleValues } from '../simple-form.ts';
 import { modeSwitch, simpleFormPage } from '../views/integration-simple.ts';
@@ -32,8 +32,8 @@ import type { Renderer } from '../render.ts';
 import type { AdminDeps } from '../server.ts';
 import { WINDOW_MS } from '../window.ts';
 import {
-  chooseKindPage, choosePresetPage, integrationDetailPage, integrationFormPage, integrationsPage, valuesFromPreset, valuesOf,
-  type CreatedHook, type FormContext, type FormPreview, type IntegrationFormValues, type IntegrationsFilter, type IntegrationView,
+  brokenIntegrationPage, chooseKindPage, choosePresetPage, integrationDetailPage, integrationFormPage, integrationsPage, valuesFromPreset, valuesOf,
+  type CreatedHook, type FormContext, type FormPreview, type IntegrationFormValues, type IntegrationsFilter, type IntegrationView, type BrokenView,
   type KeyOption,
 } from '../views/integrations.ts';
 
@@ -61,6 +61,15 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     }));
   };
 
+  const brokenViewOf = (broken: BrokenIntegration): BrokenView => {
+    const key = deps.apiKeys.get(broken.apiKeyId);
+    const account = key ? deps.accounts.get(key.accountId) : undefined;
+    return {
+      broken, keyName: key?.name ?? `klucz ${broken.apiKeyId}`, accountName: account?.name ?? '',
+      presetName: presetNames.get(broken.preset) ?? broken.preset, lastEvent: deps.integrationEvents.latest(broken.id) ?? null,
+    };
+  };
+
   const viewOf = (row: IntegrationRow, since: Date): IntegrationView => {
     const key = deps.apiKeys.get(row.apiKeyId);
     const account = key ? deps.accounts.get(key.accountId) : undefined;
@@ -82,12 +91,13 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
 
   const listBody = (request: FastifyRequest, filter: IntegrationsFilter, created: CreatedHook | null = null) => {
     const since = new Date(now().getTime() - WINDOW_MS);
-    const rows = deps.integrations.list()
-      .filter((r) => filter.kind === null || KIND_OF_FILTER[filter.kind].includes(r.kind))
-      .filter((r) => filter.keyId === null || r.apiKeyId === filter.keyId);
+    const fits = (r: { kind: IntegrationKind; apiKeyId: number }) =>
+      (filter.kind === null || KIND_OF_FILTER[filter.kind].includes(r.kind)) && (filter.keyId === null || r.apiKeyId === filter.keyId);
+    const rows = deps.integrations.list().filter(fits);
+    const broken = deps.integrations.broken().filter(fits);
     return render.page(request, {
       title: 'Integracje', active: 'integracje',
-      body: integrationsPage(rows.map((r) => viewOf(r, since)), filter, keyOptions(), created, deps.settings.apiUrl()),
+      body: integrationsPage(rows.map((r) => viewOf(r, since)), filter, keyOptions(), created, deps.settings.apiUrl(), broken.map(brokenViewOf)),
     });
   };
 
@@ -596,6 +606,17 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
     return row;
   };
 
+  /** Także integracja z konfiguracją, która nie przechodzi sprawdzenia: wyłączenie i usunięcie muszą działać i dla niej. */
+  const anyOr404 = (raw: string, reply: FastifyReply): IntegrationRow | BrokenIntegration | null => {
+    const id = Number(raw);
+    const row = deps.integrations.get(id) ?? deps.integrations.getBroken(id);
+    if (!row) {
+      reply.callNotFound();
+      return null;
+    }
+    return row;
+  };
+
   app.get<{ Querystring: { rodzaj?: string; klucz?: string } }>('/integracje', async (request, reply) => {
     reply.type('text/html; charset=utf-8');
     const r = request.query.rodzaj;
@@ -667,7 +688,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
         deps.receiver?.refresh({ retryAccount: accountId });
         deps.audit.record({
           actor: actorOf(request.adminUserId), action: 'integracja.utworzenie', target: `integracja:${id}`,
-          meta: { nazwa: v.name, rodzaj: kind, ustawienie: preset.id, klucz: keyId, wlaczona: v.enabled, sekrety: [] },
+          meta: { nazwa: v.name, rodzaj: kind, ustawienie: preset.id, klucz: keyId, wlaczona: v.enabled, sekrety: [], tryb: GROUP_MODE_LABELS[config.mode] },
           ip: request.ip,
         });
         render.flash(request, 'ok', `Grupa ${v.name} utworzona.`);
@@ -738,6 +759,15 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
   });
 
   app.get<{ Params: { id: string } }>('/integracje/:id', async (request, reply) => {
+    const broken = deps.integrations.getBroken(Number(request.params.id));
+    if (broken) {
+      reply.type('text/html; charset=utf-8');
+      return render.page(request, {
+        title: broken.name, active: 'integracje',
+        body: brokenIntegrationPage(brokenViewOf(broken), deps.packages.pendingOfIntegration(broken.id).length,
+          deps.integrationEvents.list(broken.id, BROKEN_LOG_LIMIT)),
+      });
+    }
     const row = rowOr404(request.params.id, reply);
     if (!row) return;
     reply.type('text/html; charset=utf-8');
@@ -824,9 +854,12 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
         }, now());
         deps.receiver?.refresh({ retryAccount: accountId });
         const after = deps.integrations.get(row.id)!;
+        // Zmiana trybu zmienia, kto może pisać do grupy, dlatego wpis podaje oba tryby słowami, a nie tylko nazwę pola.
+        const before = (row.config as SmsGroupConfig).mode;
+        const modeChange = before === config.mode ? {} : { poprzedni_tryb: GROUP_MODE_LABELS[before], tryb: GROUP_MODE_LABELS[config.mode] };
         deps.audit.record({
           actor: actorOf(request.adminUserId), action: 'integracja.edycja', target: `integracja:${row.id}`,
-          meta: { nazwa: v.name, pola: changedFields(row, after) }, ip: request.ip,
+          meta: { nazwa: v.name, pola: changedFields(row, after), ...modeChange }, ip: request.ip,
         });
         render.flash(request, 'ok', `Grupa ${v.name} zapisana.`);
         reply.redirect(`/integracje/${row.id}`, 302);
@@ -910,7 +943,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
   });
 
   const setEnabled = async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, enabled: boolean) => {
-    const row = rowOr404(request.params.id, reply);
+    // Integrację z konfiguracją, która nie przechodzi sprawdzenia, można wyłączyć, ale nie włączyć.
+    const row = enabled ? rowOr404(request.params.id, reply) : anyOr404(request.params.id, reply);
     if (!row) return;
     deps.integrations.setEnabled(row.id, enabled, now());
     if (enabled && row.enabled === 0 && row.kind === 'mail_in') {
@@ -969,7 +1003,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, deps: AdminDeps,
   });
 
   app.post<{ Params: { id: string } }>('/integracje/:id/usun', async (request, reply) => {
-    const row = rowOr404(request.params.id, reply);
+    const row = anyOr404(request.params.id, reply);
     if (!row) return;
     const key = deps.apiKeys.get(row.apiKeyId);
     const actor = actorOf(request.adminUserId);

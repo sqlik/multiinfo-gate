@@ -1,5 +1,6 @@
-import { InvalidPhoneError, normalizeRecipient } from '../../text/phone.ts';
+import { InvalidPhoneError, isValidOrig, normalizeRecipient, stripPhone } from '../../text/phone.ts';
 import { GROUP_LIMITS, type GroupMember, type SmsGroupConfig } from '../config.ts';
+import { foldText } from './prefix.ts';
 
 export type MemberLines = { ok: true; members: GroupMember[] } | { ok: false; error: string };
 
@@ -32,7 +33,7 @@ export function parseMemberLines(raw: string, countryCode: string): MemberLines 
   const lines = raw.split(/\r?\n/).map((l) => l.trim());
   for (const [index, line] of lines.entries()) {
     if (line === '') continue;
-    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy numerów ma więcej niż ${MAX_LINE} znaków.` };
+    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy numerów liczy więcej niż ${MAX_LINE} znaków.` };
     const [rawPhone, name] = splitLine(line);
     let phone: string;
     try {
@@ -41,7 +42,7 @@ export function parseMemberLines(raw: string, countryCode: string): MemberLines 
       const reason = e instanceof InvalidPhoneError && e.reason ? `: ${e.reason}` : '';
       return { ok: false, error: `Numer „${line}” jest nieprawidłowy${reason}.` };
     }
-    if (name.length > GROUP_LIMITS.name) return { ok: false, error: `Nazwa przy numerze ${phone} ma więcej niż ${GROUP_LIMITS.name} znaków.` };
+    if (name.length > GROUP_LIMITS.name) return { ok: false, error: `Nazwa przy numerze ${phone} liczy więcej niż ${GROUP_LIMITS.name} znaków.` };
     if (seen.has(phone)) continue;
     seen.add(phone);
     members.push({ phone, name });
@@ -52,13 +53,50 @@ export function parseMemberLines(raw: string, countryCode: string): MemberLines 
 /** Odwrotność `parseMemberLines` do formularza: `48601000001 Anna Nowak`, jeden w wierszu. */
 export const memberLines = (members: GroupMember[]): string => members.map((m) => (m.name ? `${m.phone} ${m.name}` : m.phone)).join('\n');
 
-/** Nadawca z listy właściwej dla trybu albo null, gdy numer nie ma prawa pisać. */
+export type OrigLines = { ok: true; origs: string[] } | { ok: false; error: string };
+
+/**
+ * Postać nadpisu do porównania: ta sama, w jakiej odbiornik zapisuje nadawcę alfanumerycznego
+ * (`normalizeSender` spada na `stripPhone`, więc „Firma X” przychodzi jako „FirmaX”), bez plusów na początku
+ * (odbiornik zdejmuje jeden, więc „++Info” przychodzi jako „+Info”), bez względu na wielkość liter
+ * i polskie znaki, tak jak prefiks: alfabet GSM nadawcy nie zawiera polskich liter.
+ */
+export const origKey = (s: string): string => foldText(stripPhone(s).replace(/^\++/, ''));
+
+/** Lista nadpisów z pola formularza, jeden w wierszu; powtórzenie według `origKey` zapisuje się raz, w pierwszym zapisie. */
+export function parseOrigLines(raw: string): OrigLines {
+  const origs: string[] = [];
+  const seen = new Set<string>();
+  for (const [index, line] of raw.split(/\r?\n/).map((l) => l.trim()).entries()) {
+    if (line === '') continue;
+    if (line.length > MAX_LINE) return { ok: false, error: `Wiersz ${index + 1} listy nadpisów liczy więcej niż ${MAX_LINE} znaków.` };
+    if (!isValidOrig(line)) return { ok: false, error: `Nadpis „${line}” jest nieprawidłowy. Nadpis liczy od 1 do ${GROUP_LIMITS.origLength} znaków i zawiera co najmniej jedną literę.` };
+    const key = origKey(line);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    origs.push(line);
+  }
+  return { ok: true, origs };
+}
+
+/** Odwrotność `parseOrigLines` do formularza: jeden nadpis w wierszu. */
+export const origLines = (origs: string[]): string => origs.join('\n');
+
+/**
+ * Nadawca z listy właściwej dla trybu albo null, gdy nadawca nie ma prawa pisać. W trybie `system`
+ * porównanie idzie po postaci z odbiornika (`origKey`), a nazwą nadawcy jest nadpis w zapisie administratora.
+ */
 export function groupSender(config: SmsGroupConfig, from: string): GroupMember | null {
+  if (config.mode === 'system') {
+    const key = origKey(from);
+    const orig = config.origs.find((o) => origKey(o) === key);
+    return orig === undefined ? null : { phone: from, name: orig };
+  }
   const list = config.mode === 'closed' ? config.members : config.senders;
   return list.find((m) => m.phone === from) ?? null;
 }
 
-/** Odbiorcy jednego SMS-a: `lists` to cała lista odbiorców, `closed` to członkowie bez nadawcy; zawsze bez powtórzeń. */
+/** Odbiorcy jednego SMS-a: `lists` i `system` to cała lista odbiorców, `closed` to członkowie bez nadawcy; zawsze bez powtórzeń. */
 export function groupRecipients(config: SmsGroupConfig, from: string): string[] {
   const phones = config.mode === 'closed' ? config.members.map((m) => m.phone).filter((p) => p !== from) : config.recipients.map((m) => m.phone);
   return [...new Set(phones)];

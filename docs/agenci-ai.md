@@ -522,6 +522,10 @@ Widok grupy przedstawia nazwę grupy, listę odbiorców z nazwami i treść wed�
 stosuje szablon treści, nadpis, usługę i limit części grupy, tak jak SMS wysłany przez dyspozytora
 z telefonu. Przycisk **Wyślij do N osób** podaje liczbę odbiorców.
 
+Pracownik wskazuje grupę nazwą albo prefiksem, na przykład SERWIS. Grupę w trybie „Nadawca
+z systemu” agent odnajduje wyłącznie po nazwie, ponieważ prefiks takiej grupy chroni do niej
+dostęp. Opis tego trybu znajdziesz w rozdziale 5a.1 [Integracji z aplikacjami](integracje.md#5a1-trzy-tryby).
+
 ![Widok SMS-a do grupy SERWIS: treść podpisana nazwą połączenia, lista odbiorców z nazwami, okna ochrony agenta i grupy oraz przycisk Wyślij do 3 osób](obrazki/widok-grupa.png)
 
 Wysyłka przechodzi kolejno przez ochronę przed burzą integracji agenta i integracji grupy. Każda z nich

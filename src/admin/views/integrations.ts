@@ -1,11 +1,13 @@
 import { OUTBOUND_EVENTS, defaultInboundConfig, defaultOutboundConfig, type InboundConfig, type IntegrationConfig, type IntegrationKind, type MailInConfig, type OutboundConfig, type GroupMember, type AgentConfig, type PowerAutomateConfig, type SmsGroupConfig } from '../../integrations/config.ts';
+import { SYSTEM_CONFIRM_NOTE } from '../../integrations/group/confirm.ts';
 import { RULE_OPS, ruleOpLabel, type RuleOp } from '../../integrations/conditions.ts';
 import { safeUrl } from '../../integrations/enrich.ts';
 import { plural } from '../../text/plural.ts';
 import type { Preset } from '../../integrations/presets/index.ts';
 import type { EventResult, IntegrationEventRow } from '../../store/integration-events.ts';
-import type { IntegrationRow } from '../../store/integrations.ts';
+import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
 import type { MailInState } from '../../store/mail-in.ts';
+import { problemUrl } from '../../docs-links.ts';
 import { warsawStamp } from '../../time/warsaw.ts';
 import { powerAutomatePanel } from './power-automate.ts';
 import { gatewayAddressPanel, gatewayAddressWarning, scopesWords } from './agent.ts';
@@ -123,8 +125,67 @@ export function hookReveal(created: CreatedHook, apiUrl: string | null, appField
     </div>`;
 }
 
+/** Integracja z konfiguracją, która nie przechodzi sprawdzenia, w liście i w szczegółach. */
+export interface BrokenView {
+  broken: BrokenIntegration;
+  keyName: string;
+  accountName: string;
+  presetName: string;
+  lastEvent: IntegrationEventRow | null;
+}
+
+export const BROKEN_WARNING = 'Konfiguracja tej integracji nie przechodzi sprawdzenia, dlatego bramka jej nie uruchamia. '
+  + 'Taka konfiguracja powstaje po zmianie bazy poza panelem albo po powrocie z nowszej wersji bramki. Integrację można wyłączyć albo usunąć.';
+
+/** Komórka „Ostatnie zdarzenie” listy integracji: czas i wynik albo „brak zdarzeń”. */
+const lastEventCell = (e: IntegrationEventRow | null): string => e === null ? '<span class="dim">brak zdarzeń</span>'
+  : `<span class="m dim">${esc(warsawStamp(e.at))}</span> ${resultBadge(e.result)}`;
+
+const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
+
+function brokenRow(v: BrokenView): string {
+  const b = v.broken;
+  return `<tr>
+      <td>
+        <strong><a href="/integracje/${esc(b.id)}">${esc(b.name)}</a></strong>
+        <div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.presetName)}</div>
+      </td>
+      <td><span class="tag">${esc(kindLabel(b.kind))}</span></td>
+      <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
+      <td>${BROKEN_STATE}</td>
+      <td class="nw">${lastEventCell(v.lastEvent)}</td>
+      <td class="m dim">-</td>
+      <td class="row-actions"><a href="/integracje/${esc(b.id)}">Otwórz</a></td>
+    </tr>`;
+}
+
+/** Szczegóły integracji, której konfiguracja nie przechodzi sprawdzenia: wyjaśnienie, wyłączenie i usunięcie, bez edycji. */
+export function brokenIntegrationPage(v: BrokenView, pendingPackages: number, events: IntegrationEventRow[]): string {
+  const b = v.broken;
+  const toggle = b.enabled === 1
+    ? `<form method="post" action="/integracje/${esc(b.id)}/wylacz" style="display: inline;"><button class="btn btn-s" type="submit">Wyłącz</button></form>`
+    : '';
+  return `<div class="head">
+    <div>
+      <div class="crumb"><a href="/integracje">Integracje</a> / szczegóły</div>
+      <h1 class="h1">${esc(b.name)}</h1>
+      <p class="sub"><span class="tag">${esc(kindLabel(b.kind))}</span> ${esc(v.presetName)} · klucz ${esc(v.keyName)} · ${BROKEN_STATE}</p>
+    </div>
+    <div class="bar">
+      ${toggle}
+      <form method="post" action="/integracje/${esc(b.id)}/usun" style="display: inline;"
+        data-confirm="Usunąć integrację „${esc(b.name)}”? Dziennik zostanie usunięty razem z nią.${pendingNotice(pendingPackages)}" data-confirm-ok="Usuń">
+        <button class="btn btn-s" type="submit">Usuń</button></form>
+    </div>
+  </div>
+  <div class="scroll">
+    <div class="warn">${esc(BROKEN_WARNING)} <a href="${esc(problemUrl('blad-konfiguracji-integracji'))}" target="_blank" rel="noopener noreferrer">Opis w dokumentacji</a></div>
+    ${logPanel(b, events.map((row) => ({ row, retryable: false })), '', false)}
+  </div>`;
+}
+
 export function integrationsPage(views: IntegrationView[], filter: IntegrationsFilter, keys: Array<{ id: number; name: string }>,
-                                 created: CreatedHook | null = null, apiUrl: string | null = null): string {
+                                 created: CreatedHook | null = null, apiUrl: string | null = null, broken: BrokenView[] = []): string {
   const kinds: Array<{ key: IntegrationsFilter['kind']; label: string }> = [
     { key: null, label: 'Wszystkie' }, { key: 'in', label: 'Do SMS' }, { key: 'out', label: 'Z SMS-a' }, { key: 'mail', label: 'Z poczty' }, { key: 'grupa', label: 'Do grupy' },
   ];
@@ -132,9 +193,9 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
   const keyOptions = ['<option value="">wszystkie klucze</option>', ...keys.map((k) =>
     `<option value="${esc(k.id)}"${filter.keyId === k.id ? ' selected' : ''}>${esc(k.name)}</option>`)].join('');
 
-  const rows = views.length === 0
+  const rows = views.length + broken.length === 0
     ? '<tr><td class="dim" colspan="7">Brak integracji pasujących do filtrów.</td></tr>'
-    : views.map((v) => `<tr${v.row.enabled === 0 ? ' class="revoked"' : ''}>
+    : broken.map(brokenRow).join('') + views.map((v) => `<tr${v.row.enabled === 0 ? ' class="revoked"' : ''}>
       <td>
         <strong><a href="/integracje/${esc(v.row.id)}">${esc(v.row.name)}</a></strong>
         <div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.presetName)}</div>
@@ -143,8 +204,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
       <td><span class="tag">${esc(kindLabel(v.row.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
       <td>${stateCell(v)}</td>
-      <td class="nw">${v.lastEvent === null ? '<span class="dim">brak zdarzeń</span>'
-        : `<span class="m dim">${esc(warsawStamp(v.lastEvent.at))}</span> ${resultBadge(v.lastEvent.result)}`}</td>
+      <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m">${esc(v.counts.sent)} / <span class="${v.counts.errors > 0 ? 'fail' : 'dim'}">${esc(v.counts.errors)}</span></td>
       <td class="row-actions"><a href="/integracje/${esc(v.row.id)}">Otwórz</a> <a href="/integracje/${esc(v.row.id)}/edytuj">Edytuj</a></td>
     </tr>`).join('');
@@ -168,7 +228,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
     <div class="panel">
       <div class="panel-h">
         <div class="lab">Integracje</div>
-        <div class="m dim">${esc(views.length)}</div>
+        <div class="m dim">${esc(views.length + broken.length)}</div>
       </div>
       <table>
         <tr>
@@ -713,7 +773,7 @@ function sectionBodyOutbound(v: IntegrationFormValues): string {
  */
 export interface GuardWords { unit: string; throttleHint: string; payloadHint: string; extraField?: string }
 
-const GUARD_WORDS: GuardWords = {
+export const GUARD_WORDS: GuardWords = {
   unit: 'zdarzeń',
   throttleHint: 'Zdarzenia ponad limit w oknie otrzymują wpis „limit” bez SMS-a. Pierwsze przekroczenie w oknie jest zgłaszane mailem do administratora.',
   payloadHint: 'Przydatne podczas uruchamiania: ładunek z dziennika można użyć jako próbki. Ładunki mogą zawierać dane wrażliwe, dlatego opcję zaleca się włączać tylko na czas konfiguracji.',
@@ -883,6 +943,9 @@ export function countForms(n: number, one: string, few: string, many: string): s
   return `${n} ${last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many}`;
 }
 
+/** Spec 6.7: ostrzeżenie nad szczegółami grupy w trybie „Nadawca z systemu”. */
+const SYSTEM_GROUP_WARNING = 'Nadpis nie potwierdza tożsamości nadawcy. Dostęp do grupy chroni prefiks, dlatego nie należy go przekazywać osobom, które nie zarządzają bramką ani aplikacją wysyłającą.';
+
 /** Do dziesięciu pozycji listy w szczegółach, dalej „i N więcej”; nazwa przed numerem w nawiasie. */
 function memberWords(members: GroupMember[]): string {
   if (members.length === 0) return '<span class="fail">pusta lista</span>';
@@ -932,18 +995,23 @@ function configRows(row: IntegrationRow, apiUrl: string | null, simple: Integrat
     const cfg = c as SmsGroupConfig;
     const mode = cfg.mode === 'lists'
       ? `osobne listy: ${count(cfg.senders.length, 'nadawca', 'nadawców')}, ${count(cfg.recipients.length, 'odbiorca', 'odbiorców')}`
-      : `grupa zamknięta: ${count(cfg.members.length, 'członek', 'członków')}`;
+      : cfg.mode === 'system'
+        ? `nadawca z systemu: ${countForms(cfg.origs.length, 'nadpis', 'nadpisy', 'nadpisów')}, ${count(cfg.recipients.length, 'odbiorca', 'odbiorców')}`
+        : `grupa zamknięta: ${count(cfg.members.length, 'członek', 'członków')}`;
     rows.push(kvRow('Tryb', esc(mode)));
     rows.push(kvRow('Prefiks', cfg.prefix === '' ? '<span class="dim">bez prefiksu: każdy SMS od uprawnionego numeru</span>' : `<span class="m">${esc(cfg.prefix)}</span>`));
     if (cfg.mode === 'lists') {
       rows.push(kvRow('Nadawcy', memberWords(cfg.senders), true));
+      rows.push(kvRow('Odbiorcy', memberWords(cfg.recipients), true));
+    } else if (cfg.mode === 'system') {
+      rows.push(kvRow('Nadpisy', cfg.origs.length === 0 ? '<span class="fail">pusta lista</span>' : esc(cfg.origs.join(', ')), true));
       rows.push(kvRow('Odbiorcy', memberWords(cfg.recipients), true));
     } else {
       rows.push(kvRow('Członkowie', memberWords(cfg.members), true));
     }
     const text = cfg.text.mode === 'body' ? 'sama treść' : cfg.text.mode === 'sender_body' ? 'nadawca i treść' : 'szablon Liquid';
     rows.push(kvRow('Treść', `${esc(text)} · do ${esc(cfg.maxParts)} części, nadmiar: ${cfg.overflow === 'truncate' ? 'przycięcie' : 'odrzucenie'}`));
-    rows.push(kvRow('Potwierdzenie do nadawcy', cfg.confirm.enabled ? 'tak' : 'nie'));
+    rows.push(kvRow('Potwierdzenie do nadawcy', cfg.mode === 'system' ? `<span class="dim">${esc(SYSTEM_CONFIRM_NOTE)}</span>` : cfg.confirm.enabled ? 'tak' : 'nie'));
   } else if (row.kind === 'power_automate') {
     const cfg = c as PowerAutomateConfig;
     rows.push(kvRow('Usługa', row.serviceId === null ? '<span class="dim">domyślna klucza</span>' : esc(row.serviceId), row.serviceId !== null));
@@ -990,10 +1058,13 @@ function relatedCell(e: IntegrationEventRow): string {
   return links.length === 0 ? '<span class="dim">-</span>' : links.join('<br>');
 }
 
-function eventRow(row: IntegrationRow, d: DetailEvent): string {
+/** Integracja, do której należy dziennik: zwykła albo taka, której konfiguracja nie przechodzi sprawdzenia. */
+type LogOwner = Pick<IntegrationRow, 'id' | 'kind'>;
+
+function eventRow(row: LogOwner, d: DetailEvent, withSample: boolean): string {
   const e = d.row;
   // Integracje z Power Automate i agenta nie korzystają z próbki: treść buduje przepływ albo agent, a nie szablon bramki.
-  const sample = row.kind === 'power_automate' || row.kind === 'agent' ? '' : `<a href="/integracje/${esc(row.id)}/edytuj?probka=${esc(e.id)}">Użyj jako próbki</a>`;
+  const sample = !withSample || row.kind === 'power_automate' || row.kind === 'agent' ? '' : `<a href="/integracje/${esc(row.id)}/edytuj?probka=${esc(e.id)}">Użyj jako próbki</a>`;
   const payload = e.payload === null ? '' : `<details style="margin-top: 4px;">
         <summary class="dim" style="cursor: pointer; font-size: 11.5px;">ładunek${e.response === null ? '' : ' i odpowiedź'}</summary>
         <pre class="m" style="white-space: pre-wrap; margin: 6px 0; font-size: 11.5px;">${esc(e.payload)}</pre>
@@ -1045,6 +1116,29 @@ function pendingNotice(n: number): string {
   return ` Bramka anuluje też ${plural(n, 'rozsyłkę tej integracji, która czeka', 'rozsyłki tej integracji, które czekają', 'rozsyłek tej integracji, które czekają')} na przekazanie do Multiinfo.`;
 }
 
+/** Panel dziennika integracji; `withSample` dodaje do ładunku odnośnik „Użyj jako próbki”, który prowadzi do edycji. */
+function logPanel(row: LogOwner, events: DetailEvent[], note: string, withSample: boolean): string {
+  const rows = events.length === 0
+    ? `<tr><td class="dim" colspan="6">${row.kind === 'agent' ? 'Dziennik jest pusty. Agent nie wykonał jeszcze żadnej wysyłki.'
+      : `Dziennik jest pusty. Integracja nie otrzymała jeszcze żadnego ${row.kind === 'power_automate' ? 'wywołania' : 'zdarzenia'}.`}</td></tr>`
+    : events.map((e) => eventRow(row, e, withSample)).join('');
+  return `<div class="panel">
+      <div class="panel-h"><div class="lab">Dziennik</div>${note === '' ? '' : `
+        <div class="m dim">${esc(note)}</div>`}</div>
+      <table style="table-layout: fixed;">
+        <tr>
+          <th class="nw" style="width: 134px;">Czas</th>
+          <th style="width: 120px;">Wynik</th>
+          <th>Powód</th>
+          <th style="width: 180px;">Powiązanie</th>
+          <th style="width: 130px;">${row.kind === 'mail_in' || row.kind === 'sms_group' || row.kind === 'power_automate' || row.kind === 'agent' ? 'Nadawca' : 'Adres źródłowy'}</th>
+          <th style="width: 76px;"></th>
+        </tr>
+        ${rows}
+      </table>
+    </div>`;
+}
+
 export function integrationDetailPage(d: IntegrationDetail): string {
   const { row } = d.view;
   const toggle = row.enabled === 1
@@ -1055,10 +1149,6 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     ? 'Dziennik i wszystkie połączenia pracowników zostaną usunięte razem z nią, a aplikacje AI utracą dostęp do bramki.'
     : 'Dziennik zostanie usunięty razem z nią, a adres wejściowy przestanie działać.'}${pendingNotice(d.pendingPackages ?? 0)}" data-confirm-ok="Usuń">
       <button class="btn btn-s" type="submit">Usuń</button></form>`;
-  const events = d.events.length === 0
-    ? `<tr><td class="dim" colspan="6">${row.kind === 'agent' ? 'Dziennik jest pusty. Agent nie wykonał jeszcze żadnej wysyłki.'
-      : `Dziennik jest pusty. Integracja nie otrzymała jeszcze żadnego ${row.kind === 'power_automate' ? 'wywołania' : 'zdarzenia'}.`}</td></tr>`
-    : d.events.map((e) => eventRow(row, e)).join('');
   const copy = `<form method="post" action="/integracje/${esc(row.id)}/kopiuj" style="display: inline;"><button class="btn btn-s" type="submit">Utwórz kopię</button></form>`;
   const mailbox = row.kind === 'mail_in' ? mailboxPanel(d.view) : '';
   return `<div class="head">
@@ -1079,25 +1169,12 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     ${mailbox}
     <div class="panel">
       <div class="panel-h"><div class="lab">Konfiguracja</div><div class="m dim">24 h: ${esc(d.view.counts.sent)} wysłane · ${countForms(d.view.counts.errors, 'błąd', 'błędy', 'błędów')}</div></div>
+      ${row.kind === 'sms_group' && (row.config as SmsGroupConfig).mode === 'system' ? `<div class="warn">${esc(SYSTEM_GROUP_WARNING)}</div>` : ''}
       <div class="kv">${configRows(row, d.apiUrl, d.simple ?? null)}</div>
     </div>
     ${row.kind === 'power_automate' ? powerAutomatePanel(d.apiUrl, `/integracje/${row.id}`) : ''}
     ${row.kind === 'agent' ? connectionsSection(d.connections ?? [], row, d.view.now) : ''}
-    <div class="panel">
-      <div class="panel-h"><div class="lab">Dziennik</div>
-        <div class="m dim">${row.storePayloads === 1 ? 'ładunki przechowywane 7 dni' : 'Ładunki nieprzechowywane. Przechowywanie można włączyć w edycji na czas konfiguracji.'}</div></div>
-      <table style="table-layout: fixed;">
-        <tr>
-          <th class="nw" style="width: 134px;">Czas</th>
-          <th style="width: 120px;">Wynik</th>
-          <th>Powód</th>
-          <th style="width: 180px;">Powiązanie</th>
-          <th style="width: 130px;">${row.kind === 'mail_in' || row.kind === 'sms_group' || row.kind === 'power_automate' || row.kind === 'agent' ? 'Nadawca' : 'Adres źródłowy'}</th>
-          <th style="width: 76px;"></th>
-        </tr>
-        ${events}
-      </table>
-    </div>
+    ${logPanel(row, d.events, row.storePayloads === 1 ? 'ładunki przechowywane 7 dni' : 'Ładunki nieprzechowywane. Przechowywanie można włączyć w edycji na czas konfiguracji.', true)}
     ${row.kind === 'agent' ? gatewayAddressPanel(d.apiUrl, `/integracje/${row.id}`) : ''}
   </div>`;
 }

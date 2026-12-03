@@ -340,6 +340,23 @@ na przywróconej kopii, bo ponownie zmieniłaby jej schemat. Polecenia w tej kol
 Bez przywrócenia kopii poprzednie wydanie może nie rozpoznać schematu bazy. Panel pokaże wtedy
 stronę [Baza z nowszego wydania](#baza-z-nowszego-wydania).
 
+## Integracja w stanie „błąd konfiguracji” {#blad-konfiguracji-integracji}
+
+Objaw: lista integracji pokazuje integrację w stanie „błąd konfiguracji”. Szczegóły
+integracji nie zawierają przycisku **Edytuj**, a jej dziennik może zawierać wpisy „błąd” z powodem
+„konfiguracja nie przechodzi sprawdzenia”. Gdy reguła powiadomień „Błąd integracji” jest włączona,
+administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla integracji.
+
+Bramka sprawdza konfigurację każdej integracji przy odczycie z bazy. Konfiguracja, która nie
+przechodzi sprawdzenia, powstaje po zmianie bazy poza panelem albo po powrocie z nowszej wersji
+bramki, która zapisała ustawienia nieznane wersji bieżącej. Bramka nie uruchamia takiej
+integracji, ale pozostałe integracje i odbiór SMS-ów działają bez zmian.
+
+Rozwiązanie: wyłącz albo usuń integrację w jej szczegółach, a następnie utwórz ją ponownie
+w panelu. Gdy błąd wystąpił po powrocie z nowszej wersji, możesz zamiast tego przywrócić kopię bazy
+sprzed aktualizacji według rozdziału [Po aktualizacji coś nie działa](#po-aktualizacji). Zmiany
+zapisane po aktualizacji nie znajdują się w tej kopii.
+
 ## Bramka nie widzi SMS-ów od abonentów {#sms-od-abonentow}
 
 Objaw: SMS wysłany z telefonu na numer usługi nie pojawia się w zakładce **Odebrane**. Dziennik
