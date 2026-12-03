@@ -91,6 +91,11 @@ export function previewOutbound(engine: TemplateEngine, config: OutboundConfig, 
   }
 }
 
+/** Powód wpisu w dzienniku integracji, której konfiguracja nie przechodzi sprawdzenia. */
+export const BROKEN_CONFIG_REASON = 'konfiguracja nie przechodzi sprawdzenia';
+/** Bez konfiguracji nie ma własnego limitu dziennika, dlatego obowiązuje domyślny limit nowej integracji. */
+const BROKEN_LOG_LIMIT = 200;
+
 /**
  * Dostawy do integracji wychodzących klucza dla zdarzenia; każda ma własną kolejkę i ponowienia.
  * Webhook klucza działa obok, niezależnie. Zwraca identyfikatory utworzonych dostaw.
@@ -101,6 +106,19 @@ export function emitIntegrations(
 ): number[] {
   const log = deps.log ?? silentLogger;
   const ids: number[] = [];
+  // Integracja z konfiguracją, która nie przechodzi sprawdzenia, nie działa, ale nie może zatrzymać odbioru
+  // ani pozostałych integracji: zostawia wpis w dzienniku i powiadomienie, a administrator ją wyłącza albo usuwa.
+  for (const broken of deps.integrations.brokenOutboundFor(apiKeyId, event)) {
+    if (broken.kind === 'sms_group' && broken.serviceId !== null && payload.serviceId !== broken.serviceId) continue;
+    const inboundId = opts.inboundId ?? (broken.kind === 'sms_group' && typeof payload.id === 'string' ? payload.id : undefined);
+    deps.integrationEvents.record({
+      integrationId: broken.id, at: now, result: 'error', reason: BROKEN_CONFIG_REASON, logLimit: BROKEN_LOG_LIMIT,
+      ...(inboundId !== undefined ? { inboundId } : {}),
+      ...(opts.messageId !== undefined ? { messageId: opts.messageId } : {}),
+    });
+    deps.notifier?.notify('integration_error', `integration:${broken.id}`, `${broken.name}: ${BROKEN_CONFIG_REASON}`, now);
+    log.warn('integracja.konfiguracja', { integrationId: broken.id });
+  }
   for (const integration of deps.integrations.listOutboundFor(apiKeyId, event)) {
     if (integration.kind === 'sms_group') {
       // Grupa z wybraną usługą nasłuchuje tylko jej; SMS z innej usługi klucza nie dotyczy tej grupy.

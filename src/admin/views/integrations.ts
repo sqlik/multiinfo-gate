@@ -5,7 +5,7 @@ import { safeUrl } from '../../integrations/enrich.ts';
 import { plural } from '../../text/plural.ts';
 import type { Preset } from '../../integrations/presets/index.ts';
 import type { EventResult, IntegrationEventRow } from '../../store/integration-events.ts';
-import type { IntegrationRow } from '../../store/integrations.ts';
+import type { BrokenIntegration, IntegrationRow } from '../../store/integrations.ts';
 import type { MailInState } from '../../store/mail-in.ts';
 import { warsawStamp } from '../../time/warsaw.ts';
 import { powerAutomatePanel } from './power-automate.ts';
@@ -124,8 +124,61 @@ export function hookReveal(created: CreatedHook, apiUrl: string | null, appField
     </div>`;
 }
 
+/** Integracja z konfiguracją, która nie przechodzi sprawdzenia, w liście i w szczegółach. */
+export interface BrokenView {
+  broken: BrokenIntegration;
+  keyName: string;
+  accountName: string;
+  presetName: string;
+}
+
+export const BROKEN_WARNING = 'Konfiguracja tej integracji nie przechodzi sprawdzenia, dlatego bramka jej nie uruchamia. '
+  + 'Taka konfiguracja powstaje po zmianie bazy poza panelem albo po powrocie z nowszej wersji bramki. Integrację można wyłączyć albo usunąć.';
+
+const BROKEN_STATE = '<span class="st"><span class="dot dot-fail"></span>błąd konfiguracji</span>';
+
+function brokenRow(v: BrokenView): string {
+  const b = v.broken;
+  return `<tr>
+      <td>
+        <strong><a href="/integracje/${esc(b.id)}">${esc(b.name)}</a></strong>
+        <div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.presetName)}</div>
+      </td>
+      <td><span class="tag">${esc(kindLabel(b.kind))}</span></td>
+      <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
+      <td>${BROKEN_STATE}</td>
+      <td class="nw"><span class="dim">-</span></td>
+      <td class="m dim">-</td>
+      <td class="row-actions"><a href="/integracje/${esc(b.id)}">Otwórz</a></td>
+    </tr>`;
+}
+
+/** Szczegóły integracji, której konfiguracja nie przechodzi sprawdzenia: wyjaśnienie, wyłączenie i usunięcie, bez edycji. */
+export function brokenIntegrationPage(v: BrokenView, pendingPackages: number): string {
+  const b = v.broken;
+  const toggle = b.enabled === 1
+    ? `<form method="post" action="/integracje/${esc(b.id)}/wylacz" style="display: inline;"><button class="btn btn-s" type="submit">Wyłącz</button></form>`
+    : '';
+  return `<div class="head">
+    <div>
+      <div class="crumb"><a href="/integracje">Integracje</a> / szczegóły</div>
+      <h1 class="h1">${esc(b.name)}</h1>
+      <p class="sub"><span class="tag">${esc(kindLabel(b.kind))}</span> ${esc(v.presetName)} · klucz ${esc(v.keyName)} · ${BROKEN_STATE}</p>
+    </div>
+    <div class="bar">
+      ${toggle}
+      <form method="post" action="/integracje/${esc(b.id)}/usun" style="display: inline;"
+        data-confirm="Usunąć integrację „${esc(b.name)}”? Dziennik zostanie usunięty razem z nią.${pendingNotice(pendingPackages)}" data-confirm-ok="Usuń">
+        <button class="btn btn-s" type="submit">Usuń</button></form>
+    </div>
+  </div>
+  <div class="scroll">
+    <div class="warn">${esc(BROKEN_WARNING)}</div>
+  </div>`;
+}
+
 export function integrationsPage(views: IntegrationView[], filter: IntegrationsFilter, keys: Array<{ id: number; name: string }>,
-                                 created: CreatedHook | null = null, apiUrl: string | null = null): string {
+                                 created: CreatedHook | null = null, apiUrl: string | null = null, broken: BrokenView[] = []): string {
   const kinds: Array<{ key: IntegrationsFilter['kind']; label: string }> = [
     { key: null, label: 'Wszystkie' }, { key: 'in', label: 'Do SMS' }, { key: 'out', label: 'Z SMS-a' }, { key: 'mail', label: 'Z poczty' }, { key: 'grupa', label: 'Do grupy' },
   ];
@@ -133,9 +186,9 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
   const keyOptions = ['<option value="">wszystkie klucze</option>', ...keys.map((k) =>
     `<option value="${esc(k.id)}"${filter.keyId === k.id ? ' selected' : ''}>${esc(k.name)}</option>`)].join('');
 
-  const rows = views.length === 0
+  const rows = views.length + broken.length === 0
     ? '<tr><td class="dim" colspan="7">Brak integracji pasujących do filtrów.</td></tr>'
-    : views.map((v) => `<tr${v.row.enabled === 0 ? ' class="revoked"' : ''}>
+    : broken.map(brokenRow).join('') + views.map((v) => `<tr${v.row.enabled === 0 ? ' class="revoked"' : ''}>
       <td>
         <strong><a href="/integracje/${esc(v.row.id)}">${esc(v.row.name)}</a></strong>
         <div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.presetName)}</div>
@@ -169,7 +222,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
     <div class="panel">
       <div class="panel-h">
         <div class="lab">Integracje</div>
-        <div class="m dim">${esc(views.length)}</div>
+        <div class="m dim">${esc(views.length + broken.length)}</div>
       </div>
       <table>
         <tr>
