@@ -1036,25 +1036,39 @@ Grupa działa w imieniu klucza API, tak jak pozostałe integracje. SMS-y do odbi
 na ekranie „Wiadomości” z nazwą klucza i nazwą grupy. Każdy odbiorca otrzymuje osobną wiadomość.
 Jeden SMS do grupy 20 numerów to 20 wiadomości na koncie Multiinfo.
 
+Od wersji 1.14 grupa rozsyła także SMS-y od aplikacji, która wysyła wiadomości przez zewnętrzną
+usługę SMS, na przykład Twilio. Taka wiadomość nie przychodzi z numeru telefonu, ale z nadpisu,
+czyli nazwy nadawcy wyświetlanej w miejscu numeru. Obsługuje ją trzeci tryb grupy „Nadawca
+z systemu”, opisany w rozdziale 5a.1.
+
 Film „SMS do grupy” przedstawia dodanie grupy w trybie osobnych list oraz rozsyłkę SMS-a wysłanego z
 telefonu dyspozytora. Obejmuje także potwierdzenie do nadawcy i dziennik grupy.
 
 <div class="film"><iframe src="https://iframe.mediadelivery.net/embed/802837/d512b31e-dfb2-434c-b024-509f5df11c79" title="Film „SMS do grupy”" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
 
-### 5a.1. Dwa tryby
+### 5a.1. Trzy tryby
 
-Grupa ma jeden z dwóch trybów. Różnią się tylko tym, skąd pochodzą listy numerów. Reszta,
-czyli prefiks, treść, potwierdzenie i dziennik, działa tak samo.
+Grupa działa w jednym z trzech trybów. Tryby różnią się tym, kto może pisać do grupy i skąd
+pochodzą listy numerów. Reszta, czyli prefiks, treść, potwierdzenie i dziennik, działa tak samo,
+z wyjątkami trybu „Nadawca z systemu” opisanymi w rozdziałach 5a.3 i 5a.5.
 
 | Tryb | W panelu | Kto pisze | Kto odbiera |
 |---|---|---|---|
 | osobne listy | „Osobne listy” | numery z listy uprawnionych, do 100 | numery z listy odbiorców, do 500 |
 | grupa zamknięta | „Grupa zamknięta” | każdy członek grupy | pozostali członkowie, bez nadawcy; od 2 do 500 numerów |
+| nadawca z systemu | „Nadawca z systemu” | aplikacja wysyłająca SMS z nadpisem z listy uprawnionych, do 10 nadpisów | numery z listy odbiorców, do 500 |
 
 Osobne listy pasują do ekipy serwisowej, brygady albo zespołu handlowego, w którym pisze
 dyspozytor albo kierownik, a odbiera wielu. Nadawca nie musi być odbiorcą. Grupa zamknięta
 pasuje do kilku osób, które mają jeden wspólny numer i piszą do siebie nawzajem: dyżur IT,
 zarząd, wspólnicy.
+
+Tryb „Nadawca z systemu” jest przeznaczony dla aplikacji, która nie wysyła SMS-ów z telefonu,
+lecz przez zewnętrzną usługę SMS z nadpisem. Na przykład system monitoringu serwerowni wysyła
+alarm przez Twilio z nadpisem firmy, a bramka rozsyła go do dyżuru IT. W tym trybie do grupy
+piszą wyłącznie nadpisy z listy uprawnionych, dlatego SMS z numeru telefonu zostaje pominięty.
+Nadpis nie potwierdza tożsamości nadawcy, dlatego prefiks jest w tym trybie obowiązkowy,
+a potwierdzenie do nadawcy nie jest dostępne. Ryzyko związane z nadpisem opisuje rozdział 5a.7.
 
 ### 5a.2. Dodanie grupy krok po kroku
 
@@ -1064,7 +1078,7 @@ ustawienia. Formularz w trybie prostym ma pięć sekcji.
 1. **Podstawy.** Nazwa grupy, klucz API, a gdy klucz ma więcej niż jedną usługę, także usługa.
    Grupa nasłuchuje SMS-ów odebranych w tej usłudze. Włączona grupa sama uruchamia odbiór,
    dlatego zaznaczanie odbioru przy kluczu ani podawanie adresu webhooka nie jest potrzebne.
-2. **Kto i do kogo.** Wybór trybu dwoma polami opcji. Dla osobnych list są dwa pola:
+2. **Kto i do kogo.** Wybór trybu trzema polami opcji. Dla osobnych list są dwa pola:
    „Numery uprawnione do pisania” i „Numery odbiorców”. Dla grupy zamkniętej jedno pole:
    „Numery członków”. W każdym polu jeden numer w wierszu. Po numerze można dopisać nazwę,
    na przykład `601 000 001 Anna Nowak`. Nazwa zaczyna się od pierwszej litery i sięga końca wiersza.
@@ -1073,21 +1087,32 @@ ustawienia. Formularz w trybie prostym ma pięć sekcji.
    Numer można zapisać ze spacjami, plusem, myślnikami albo nawiasami. Bramka sprowadza go do
    postaci z kodem kraju konta, tak jak odbiorców z rozdziału 3.3. Numer powtórzony w dwóch
    wierszach zostaje zapisany raz. Numer nieprawidłowy zatrzymuje zapis zdaniem z tym numerem.
+   Tryb „Nadawca z systemu” zawiera pola „Nadpisy uprawnione do pisania” i „Numery odbiorców”.
+   Po wyborze tego trybu formularz wyświetla ostrzeżenie, że nadpis nie potwierdza tożsamości
+   nadawcy. Zapis grupy wymaga zaznaczenia pola „Rozumiem, że nadpis nie potwierdza tożsamości
+   nadawcy”. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę. Grupa przyjmuje
+   do 10 nadpisów, jeden w wierszu. Bramka porównuje nadpis bez względu na wielkość liter, spacje,
+   kropki i myślniki, ponieważ w takiej postaci zapisuje nadawcę odebranego SMS-a.
 3. **Prefiks.** Słowo na początku SMS-a, które wybiera tę grupę. Puste pole oznacza każdy SMS
-   od uprawnionego numeru. Szczegóły w rozdziale 5a.3.
+   od uprawnionego numeru. W trybie „Nadawca z systemu” prefiks jest obowiązkowy.
+   Szczegóły w rozdziale 5a.3.
 4. **Treść.** Dwa warianty z przykładem obok każdego: „Sama treść” albo „Nadawca i treść”.
    Pod nimi limit części z wyborem, co zrobić z dłuższą wiadomością: skrócić albo nie wysyłać.
    Szczegóły w rozdziale 5a.4.
 5. **Potwierdzenie.** Pole wyboru „Odsyłaj nadawcy potwierdzenie z liczbą odbiorców”. Domyślnie
-   wyłączone. Szczegóły w rozdziale 5a.5.
+   wyłączone. W trybie „Nadawca z systemu” formularz nie wyświetla tego pola.
+   Szczegóły w rozdziale 5a.5.
 
 ![Formularz SMS do grupy w trybie prostym: tryb grupy, numery uprawnione do pisania z nazwami, numery odbiorców, prefiks, treść z limitem części i potwierdzenie](obrazki/grupa-formularz.png)
 
+![Formularz SMS do grupy w trybie „Nadawca z systemu”: ostrzeżenie o nadpisie, pole potwierdzenia ostrzeżenia, nadpisy uprawnione do pisania, numery odbiorców i podpowiedź obowiązkowego prefiksu](obrazki/grupa-system-formularz.png)
+
 Przycisk **Sprawdź** niczego nie wysyła ani nie zapisuje. Pokazuje, czy nadawca próbki jest na
 liście, czy prefiks pasuje, jaką treść dostaną odbiorcy, listę odbiorców po normalizacji,
-liczbę części i treść potwierdzenia. W trybie prostym próbką jest pierwszy numer z listy
-i przykładowa treść z prefiksem. W trybie zaawansowanym numer nadawcy i treść próbki można
-wpisać w sekcji „Próbka do sprawdzenia”.
+liczbę części i treść potwierdzenia. W trybie prostym próbką jest pierwszy numer albo nadpis
+z listy i przykładowa treść z prefiksem. W trybie zaawansowanym numer albo nadpis nadawcy
+i treść próbki można wpisać w sekcji „Próbka do sprawdzenia”. W trybie „Nadawca z systemu”
+podgląd w miejscu treści potwierdzenia informuje, że potwierdzenie nie jest dostępne.
 
 ![Podgląd „Sprawdź”: nadawca na liście, prefiks pasuje, treść po zdjęciu prefiksu, odbiorcy, SMS, liczba części i treść potwierdzenia](obrazki/grupa-sprawdz.png)
 
@@ -1119,15 +1144,22 @@ i spacji z początku, z zachowaniem wielkości liter i znaków.
 
 SMS bez prefiksu albo z nieznanym prefiksem jest pomijany. Bramka nie odpowiada na niego
 i niczego nie wysyła. Tak samo pomijany jest SMS składający się z samego prefiksu, na przykład
-„serwis” albo „Serwis:”. Puste pole prefiksu wyłącza ten krok: każdy SMS od uprawnionego
-numeru idzie do grupy w całości.
+„serwis” albo „Serwis:”. Poza trybem „Nadawca z systemu” puste pole prefiksu wyłącza ten krok,
+a każdy SMS od uprawnionego numeru trafia do grupy w całości.
+
+W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków. Nadpis nie
+potwierdza tożsamości nadawcy, dlatego prefiks działa jak hasło do grupy. Zalecane jest słowo
+trudne do odgadnięcia, na przykład `kod7319`, ustawione na początku treści w aplikacji
+wysyłającej. Bramka zdejmuje prefiks także w tym trybie. Jeżeli odbiorcy powinni nadal widzieć
+słowo z początku SMS-a, na przykład „Alert:”, należy ustawić w trybie zaawansowanym szablon
+Liquid `Alert: {{ body }}`.
 
 ### 5a.4. Treść
 
 | Wariant | Co dostają odbiorcy | Przykład |
 |---|---|---|
 | Sama treść | reszta SMS-a po prefiksie | `awaria pompy w hali B` |
-| Nadawca i treść | nazwa nadawcy z listy, dwukropek i reszta; bez nazwy numer nadawcy | `Anna Nowak: awaria pompy w hali B` |
+| Nadawca i treść | nazwa nadawcy z listy, dwukropek i reszta, a bez nazwy numer nadawcy albo nadpis z listy | `Anna Nowak: awaria pompy w hali B` |
 | Szablon Liquid | wynik szablonu na zmiennych z rozdziału 6.2, tylko tryb zaawansowany | `{{ sender }} do {{ recipients.size }}: {{ body }}` |
 
 SMS do grupy może zlecić także agent AI według rozdziału 5c. Taka wysyłka nie pochodzi z telefonu,
@@ -1154,6 +1186,10 @@ ekranie „Wiadomości”, kosztuje jak każda i ma nazwę grupy w szczegółach
 | odrzucono przez długość | `Nie wysłano: wiadomość wymaga więcej niż 1 części` |
 | błąd bramki, klucza albo szablonu | `Nie wysłano: błąd bramki, administrator został powiadomiony` |
 
+W trybie „Nadawca z systemu” potwierdzenie nie jest dostępne, ponieważ na nadpis nie można
+odpowiedzieć. Formularz nie wyświetla wtedy pola wyboru, a szczegóły grupy i podgląd „Sprawdź”
+informują o braku potwierdzenia.
+
 Potwierdzenie nigdy nie idzie do numeru spoza listy. Nie idzie też po pominięciu SMS-a bez
 prefiksu, z pustą treścią albo odrzuconego warunkiem, ani po przekroczeniu limitu burzy.
 Nadawca spoza listy nie dowiaduje się, że numer coś obsługuje. Awaria wysyłki potwierdzenia nie
@@ -1164,10 +1200,12 @@ cofa rozesłania. W dzienniku zostaje wpis „błąd” z powodem.
 Na liście integracji grupa ma kierunek „do grupy”. Przycisk **Do grupy** nad listą ogranicza ją
 do grup. Szczegóły opisują konfigurację słowami: tryb z liczbą nadawców i odbiorców albo
 członków, prefiks, listy numerów z nazwami, wariant treści i stan potwierdzenia.
+W trybie „Nadawca z systemu” szczegóły zawierają liczbę nadpisów, listę nadpisów i ostrzeżenie,
+że dostęp do grupy chroni prefiks.
 
 ![Szczegóły grupy: konfiguracja słowami i dziennik z wpisami „wysłano”, „pominięto” z powodami](obrazki/grupa-szczegol.png)
 
-Dziennik działa jak w rozdziale 8. Kolumna „Nadawca” zawiera numer, z którego przyszedł SMS.
+Dziennik działa jak w rozdziale 8. Kolumna „Nadawca” zawiera numer albo nadpis, z którego przyszedł SMS.
 Powody właściwe dla grupy:
 
 | Wynik | Powód |
@@ -1195,6 +1233,18 @@ przetworzyła, wynikiem i powodem. Szczegóły wiadomości wysłanej do odbiorcy
   krótka. Numer zgubionego telefonu należy z niej usunąć od razu
 - Zaufanie do numeru nadawcy jest takie jak w każdej usłudze opartej o numer telefonu: sieć
   komórkowa uwierzytelnia kartę SIM
+- Nadpis nie potwierdza tożsamości nadawcy. Sieć komórkowa sprawdza kartę SIM telefonu, ale nie
+  sprawdza nadpisu. Każdy, kto zna nadpis, może go ustawić w dowolnej bramce SMS i wysłać
+  wiadomość na numer bramki. W trybie „Nadawca z systemu” przed rozesłaniem cudzej wiadomości
+  na koszt konta chroni wyłącznie prefiks
+- Nadpisy testowe i ogólne, na przykład `infoSMS` z konta testowego Twilio, są używane także
+  przez innych nadawców. Na liście uprawnionych należy wpisać wyłącznie nadpis ustawiony dla
+  firmy w aplikacji wysyłającej
+- Prefiks jest widoczny dla osób i aplikacji uprawnionych w bramce: w treści odebranej
+  wiadomości w panelu, w API odbioru, w narzędziach agenta AI, w webhookach `message.received`,
+  w ładunkach dziennika i w szczegółach grupy. Prefiksu nie należy przekazywać osobom, które nie
+  zarządzają bramką ani aplikacją wysyłającą. Po ujawnieniu prefiksu należy go zmienić w grupie
+  i w aplikacji wysyłającej
 - Koszt jednego SMS-a od nadawcy to liczba odbiorców razy liczba części. Ochrona przed burzą
   liczy wiadomości od nadawców, nie wiadomości do odbiorców. Domyślny limit 10 w 10 minut przy
   500 odbiorcach oznacza najwyżej 5000 wiadomości w oknie. Przy dużej grupie warto obniżyć limit
