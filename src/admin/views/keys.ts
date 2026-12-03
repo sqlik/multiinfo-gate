@@ -391,7 +391,8 @@ function keyFields(choice: AccountChoice, v: KeyFormValues, mode: 'new' | 'edit'
     <div class="field">
       <label class="choice"><input type="checkbox" name="inboundSubscribed" value="1"${v.inboundSubscribed ? ' checked' : ''}> Odbiera wiadomości przychodzące</label>
       <div class="hint">Bramka będzie pytać Multiinfo o SMS-y wysłane na numery usług tego klucza i przekazywać je
-        zdarzeniem message.received na adres webhooka. Wymaga adresu webhooka.</div>
+        zdarzeniem message.received na adres webhooka. Wymaga adresu webhooka. SMS należący do grupy SMS innego klucza
+        otrzymuje wyłącznie tamten klucz.</div>
     </div>
     <div class="field">
       <label class="choice"><input type="checkbox" name="integrationsOnly" value="1"${v.integrationsOnly ? ' checked' : ''}> Tylko integracje</label>

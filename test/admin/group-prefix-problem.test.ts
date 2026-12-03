@@ -277,7 +277,9 @@ describe('ostrzeżenie na stronie grupy z problemem prefiksu', () => {
 describe('teksty o prefiksie', () => {
   it('podpowiedź sekcji „Prefiks” mówi o spacji albo dwukropku, unikalności i kluczu grupy, bez zdania o pustym polu', async () => {
     const form = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa')).body;
-    expect(form).toContain('Prefiks jest pierwszym słowem SMS-a i wskazuje tę grupę. Po prefiksie następuje spacja albo dwukropek, a wielkość liter nie ma znaczenia. Prefiks musi być unikalny w bramce. SMS z tym prefiksem trafia wyłącznie do klucza API tej grupy.');
+    expect(form).toContain('Prefiks jest pierwszym słowem SMS-a i wskazuje tę grupę. Po prefiksie następuje spacja albo dwukropek, a bramka porównuje prefiks bez względu na wielkość liter. Prefiks musi być unikalny w bramce. Gdy grupa jest włączona, SMS z tym prefiksem od uprawnionego nadawcy trafia wyłącznie do klucza API tej grupy.');
+    // Przegląd R3 r3-1, R4 U1: wyłączność bez warunku nadawcy i włączonej grupy byłaby nieprawdą (claimInbound).
+    expect(form).not.toContain('. SMS z tym prefiksem trafia wyłącznie do klucza API tej grupy.');
     expect(form).toContain('W tym trybie prefiks liczy co najmniej 5 znaków.');
     expect(form).not.toContain('Puste pole oznacza każdy SMS od uprawnionego numeru');
     expect(form).not.toContain('puste pole prefiksu');
@@ -286,7 +288,17 @@ describe('teksty o prefiksie', () => {
   it('opis „Jak działa SMS do grupy” mówi o unikalności i kluczu grupy, bez zdania o pustym prefiksie', async () => {
     const form = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa')).body;
     expect(form).toContain('Prefiks jest obowiązkowy i musi być unikalny w bramce');
-    expect(form).toContain('SMS z prefiksem grupy trafia wyłącznie do klucza API tej grupy');
+    expect(form).toContain('Gdy grupa jest włączona, SMS z jej prefiksem od uprawnionego nadawcy trafia wyłącznie do klucza API tej grupy.');
+    expect(form).toContain('Wszystkie klucze usługi otrzymują natomiast SMS z prefiksem od nadawcy spoza listy albo wysłany przy wyłączonej grupie.');
+    expect(form).not.toContain('SMS z prefiksem grupy trafia wyłącznie do klucza API tej grupy');
     expect(form).not.toContain('puste pole prefiksu');
+  });
+
+  it('opis „Jak działa SMS do grupy”: druga grupa jako druga integracja i porównanie bez względu na wielkość liter', async () => {
+    const form = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa')).body;
+    expect(form).toContain('Drugą grupę, na przykład biuro obok ekipy serwisowej, tworzy się jako drugą integrację na tym samym kluczu i tej samej usłudze, z innym prefiksem.');
+    expect(form).toContain('Bramka porównuje prefiks bez względu na wielkość liter.');
+    expect(form).not.toContain('to druga integracja');
+    expect(form).not.toContain('nie ma znaczenia');
   });
 });

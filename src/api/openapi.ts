@@ -166,8 +166,8 @@ const POLA_WIADOMOSCI: Record<string, JsonSchema> = {
     pattern: '^in_[A-Za-z0-9_]{1,40}$',
     description: 'Identyfikator wiadomości przychodzącej, na którą to jest odpowiedź. Wolno go podać tylko przy jednym'
       + ' odbiorcy, którym jest nadawca tamtej wiadomości. Odpowiedź musi korzystać z usługi, z której przyszła tamta'
-      + ' wiadomość. SMS należący do grupy SMS innego klucza kończy się błędem in_reply_to_unknown, tak jak wiadomość'
-      + ' nieistniejąca.',
+      + ' wiadomość. Dla SMS-a należącego do grupy SMS innego klucza bramka zwraca błąd in_reply_to_unknown, tak jak dla'
+      + ' wiadomości nieistniejącej.',
     example: 'in_7b3d9f2a1c',
   },
   requestedBy: {
@@ -1595,8 +1595,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
             },
             '401': BLAD_KLUCZA,
             '404': blad(
-              'Brak wiadomości, wiadomość innego konta, z usługi spoza uprawnień klucza albo SMS należący do grupy'
-                + ' SMS innego klucza; bramka nie rozróżnia tych sytuacji',
+              'Brak wiadomości, wiadomość innego konta, wiadomość z usługi spoza uprawnień klucza albo SMS należący'
+                + ' do grupy SMS innego klucza. Bramka nie rozróżnia tych sytuacji',
               'inbound_not_found',
               'Nie znaleziono wiadomości przychodzącej o tym identyfikatorze.',
             ),

@@ -90,7 +90,7 @@ function sectionPrefix(v: GroupFormValues): string {
     <div class="field">
       <label for="prefix">Słowo wybierające grupę</label>
       <input id="prefix" name="prefix" value="${esc(v.prefix)}" placeholder="serwis" maxlength="20" style="max-width: 240px;">
-      ${hint('Prefiks jest pierwszym słowem SMS-a i wskazuje tę grupę. Po prefiksie następuje spacja albo dwukropek, a wielkość liter nie ma znaczenia. Prefiks musi być unikalny w bramce. SMS z tym prefiksem trafia wyłącznie do klucza API tej grupy.')}
+      ${hint('Prefiks jest pierwszym słowem SMS-a i wskazuje tę grupę. Po prefiksie następuje spacja albo dwukropek, a bramka porównuje prefiks bez względu na wielkość liter. Prefiks musi być unikalny w bramce. Gdy grupa jest włączona, SMS z tym prefiksem od uprawnionego nadawcy trafia wyłącznie do klucza API tej grupy.')}
       <div data-show="mode=system">${hint(`W tym trybie prefiks liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków. Działa jak hasło, dlatego wybierz słowo z liter i cyfr, którego nie używasz nigdzie indziej. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.`)}</div>
     </div>
   </details>`;
