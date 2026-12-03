@@ -1140,7 +1140,7 @@ Prefiks jest pierwszym słowem SMS-a i wskazuje grupę. Od wersji 1.15 obowiązu
 - prefiks jest unikalny w bramce, także względem grup wyłączonych oraz grup innych kluczy i kont
 
 Prefiks liczy od 1 do 20 znaków i może zawierać znaki inne niż litery i cyfry, na przykład
-`#serwis` albo `kod-7319`. Bramka porównuje prefiks z początkiem treści SMS-a bez względu na
+`#serwis` albo `hala-B`. Bramka porównuje prefiks z początkiem treści SMS-a bez względu na
 wielkość liter i sprowadza polskie znaki do łacińskich. Dlatego „Serwis” i „serwis” są tym samym
 prefiksem, podobnie jak „Łódź” i „lodz”. Gdy inna grupa używa już tego prefiksu, formularz
 odrzuca zapis i podaje nazwę tej grupy.
@@ -1312,8 +1312,9 @@ odbiorcy pokazują w wierszu „Integracja” nazwę grupy.
 - Prefiks jest widoczny w panelu bramki: w treści odebranej wiadomości, w ładunkach dziennika
   i w szczegółach grupy. Spośród aplikacji SMS z prefiksem otrzymują wyłącznie webhook,
   integracje, API odbioru i agenci AI klucza grupy, zgodnie z rozdziałem 5a.4. Pozostałe klucze
-  usługi widzą prefiks wtedy, gdy SMS nie należy do grupy, na przykład SMS od nadawcy albo nadpisu
-  spoza listy uprawnionych. Prefiksu nie należy przekazywać osobom, które nie zarządzają bramką
+  usługi widzą prefiks w SMS-ach odebranych przed wersją 1.15 oraz w SMS-ach, które nie należą
+  do grupy, na przykład od nadawcy albo nadpisu spoza listy uprawnionych. Jeżeli przed aktualizacją
+  prefiks trafiał do aplikacji innych kluczy, zalecana jest jego zmiana. Prefiksu nie należy przekazywać osobom, które nie zarządzają bramką
   ani aplikacją wysyłającą. Prefiks trafia także do odbiorców grupy, gdy
   szablon treści go powtarza. Po ujawnieniu prefiksu należy go zmienić w grupie i w aplikacji
   wysyłającej
