@@ -178,7 +178,7 @@ describe('Receiver.pollOnce', () => {
     const integrations = new IntegrationsRepo(db, mk);
     const groupId = integrations.insert({
       name: 'Grupa', kind: 'sms_group', apiKeyId: keyId, serviceId: null, orig: null, preset: 'sms-grupa', enabled: 1,
-      config: { ...defaultSmsGroupConfig(), senders: [{ phone: '48601000001', name: '' }], recipients: [{ phone: '48601000002', name: '' }], confirm: { enabled: true } },
+      config: { ...defaultSmsGroupConfig(), senders: [{ phone: '48601000001', name: '' }], recipients: [{ phone: '48601000002', name: '' }], prefix: 'serwis', confirm: { enabled: true } },
       secrets: {}, storePayloads: 0, createdAt: NOW,
     });
     deps.integrations = integrations;
@@ -186,7 +186,7 @@ describe('Receiver.pollOnce', () => {
       integrations, integrationEvents: new IntegrationEventsRepo(db, mk), guards: new IntegrationGuardsRepo(db), deliveries: deps.deliveries, jobs: deps.jobs, engine: new TemplateEngine(),
       group: { accounts: deps.accounts, apiKeys: deps.apiKeys, messages: deps.messages, events: new MessageEventsRepo(db), jobs: deps.jobs, inbound: deps.inbound },
     };
-    getSms.mockResolvedValue(SMS);
+    getSms.mockResolvedValue({ ...SMS, content: 'serwis Dziekuje, jasne' });
     const out = await receiver.pollOnce(target()) as { id: string };
     expect(deps.inbound.get(out.id)!.body).toBeNull();
     // Konto nie przechowuje treści, więc wiadomości wychodzące też mają tylko skrót: on dowodzi, że grupa dostała pełną treść.

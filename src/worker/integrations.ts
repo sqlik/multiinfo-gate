@@ -1,5 +1,7 @@
 import { OUTBOUND_EVENTS, type OutboundConfig, type OutboundEvent } from '../integrations/config.ts';
 import { matches } from '../integrations/conditions.ts';
+import { groupHasPrefixProblem } from '../integrations/group/owner.ts';
+import { prefixProblem, prefixProblemReason } from '../integrations/group/prefix.ts';
 import { runSmsGroup, type PipelineDeps, type ReceivedEvent, type SmsGroupIntegration } from '../integrations/pipeline.ts';
 import { TemplateEngine, TemplateError } from '../integrations/templates.ts';
 import { silentLogger, type Logger } from '../log.ts';
@@ -132,6 +134,9 @@ export function emitIntegrations(
     if (integration.kind === 'sms_group') {
       // Grupa z wybraną usługą nasłuchuje tylko jej; SMS z innej usługi klucza nie dotyczy tej grupy.
       if (integration.serviceId !== null && payload.serviceId !== integration.serviceId) continue;
+      // Grupa z problemem prefiksu nie działa. Wpis w jej dzienniku zapisuje odbiornik (`notePrefixProblems`),
+      // wyłącznie dla SMS-a, który trafiłby do niej przed 1.15.
+      if (groupHasPrefixProblem(integration as SmsGroupIntegration)) continue;
       runGroup(deps, integration as SmsGroupIntegration, payload as unknown as ReceivedEvent, now);
       continue;
     }
@@ -177,6 +182,31 @@ export function emitIntegrations(
     }
   }
   return ids;
+}
+
+/**
+ * Wpis „błąd” z przyczyną i powiadomienie dla grup z problemem prefiksu, do których SMS trafiłby przed 1.15
+ * (`prefixHits`). Odbiornik wywołuje to dla grup wszystkich kluczy konta, także gdy SMS należy do innego klucza:
+ * dziennik integracji widzi wyłącznie administrator. Powiadomienie najwyżej raz na godzinę dla grupy. Błąd zapisu
+ * wpisu nie może cofnąć zapisu odebranego SMS-a, dlatego zostaje w dzienniku procesu.
+ */
+export function notePrefixProblems(deps: IntegrationEmitDeps, hits: SmsGroupIntegration[], event: ReceivedEvent, now: Date): void {
+  const log = deps.log ?? silentLogger;
+  for (const group of hits) {
+    try {
+      const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
+      if (problem === null) continue;
+      const reason = prefixProblemReason(problem, problem === 'duplicate' ? deps.integrations.prefixHolderName(group.id) : null);
+      deps.integrationEvents.record({
+        integrationId: group.id, at: now, result: 'error', reason, logLimit: group.config.eventLogLimit,
+        sourceIp: event.from, inboundId: event.id, payload: group.storePayloads === 1 ? JSON.stringify(event) : null,
+      });
+      deps.notifier?.notify('integration_error', `integration:${group.id}`, `${group.name}: ${reason}`, now, hourlyKey('prefiks', group.id, now));
+      log.warn('integracja.grupa.prefiks', { integrationId: group.id, problem });
+    } catch (e) {
+      log.error('integracja.grupa.prefiks_wyjatek', { integrationId: group.id, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
 }
 
 /**
