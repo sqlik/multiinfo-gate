@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { defaultSmsGroupConfig } from '../../src/integrations/config.ts';
+import { SYSTEM_CONFIRM_NOTE } from '../../src/integrations/group/confirm.ts';
 import { startAdminHarness, seedAccount, type AdminHarness } from '../helpers/admin-app.ts';
 
 const NOW = new Date('2026-10-30T10:00:00Z');
@@ -182,5 +183,63 @@ describe('formularz SMS do grupy', () => {
     expect(filtered).toContain('Ekipa serwisowa');
     expect(filtered).not.toContain('>HA<');
     expect(filtered).toContain('<span class="tag">do grupy</span>');
+  });
+});
+
+describe('tryb „Nadawca z systemu”', () => {
+  const system = (over: Record<string, string | string[]> = {}) => create({ name: 'Alarmy serwerowni', mode: 'system', origs: 'Firma X', prefix: 'Alert', originAck: 'on', senders: '', ...over });
+  it('formularz prosty: trzecie pole trybu, ostrzeżenie, pola trybu i podpowiedzi z właściwą widocznością', async () => {
+    const form = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa')).body;
+    for (const t of [
+      'name="mode" value="system"', 'Nadawca z systemu', 'Nadpis nie potwierdza tożsamości nadawcy. Sieć komórkowa sprawdza kartę SIM telefonu',
+      'name="origs"', 'Nadpisy uprawnione do pisania', 'placeholder="Dyspozytor"', 'Nie wpisuj nadpisów testowych ani ogólnych', 'name="originAck"',
+      'Rozumiem, że nadpis nie potwierdza tożsamości nadawcy', 'data-show="mode=system"', 'data-show="mode!=closed"', 'data-show="mode!=system"',
+      'Nadawca z systemu: aplikacja wysyła SMS z nadpisem, na przykład przez Twilio, a bramka rozsyła go do listy odbiorców.',
+      'Prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków.', SYSTEM_CONFIRM_NOTE, 'Nadawcą jest nazwa przy numerze na liście, a bez nazwy numer albo nadpis',
+      'W trybie „Nadawca z systemu” pisze aplikacja',
+    ]) expect(form).toContain(t);
+    const who = form.slice(form.indexOf('<summary>Kto i do kogo</summary>'), form.indexOf('<summary>Prefiks</summary>'));
+    expect(who.indexOf('Nadpis nie potwierdza tożsamości nadawcy')).toBeGreaterThan(who.indexOf('name="mode" value="system"'));
+    expect(who.indexOf('Nadpis nie potwierdza tożsamości nadawcy')).toBeLessThan(who.indexOf('name="senders"'));
+    const adv = (await get('/integracje/nowa?rodzaj=sms_group&ustawienie=sms-grupa&tryb=zaawansowany')).body;
+    for (const t of ['Przy dużej liście warto obniżyć limit burzy.', 'Numer albo nadpis nadawcy', 'placeholder="pierwszy numer albo nadpis z listy"']) expect(adv).toContain(t);
+  });
+  it('zapis grupy w trybie system: nadpisy i odbiorcy, listy drugiego trybu puste, potwierdzenie wyłączone', async () => {
+    const res = await system({ confirmEnabled: 'on' });
+    expect(res.statusCode).toBe(302);
+    expect(groupRow().config).toMatchObject({ mode: 'system', origs: ['Firma X'], senders: [], members: [], prefix: 'Alert', confirm: { enabled: false } });
+  });
+  it('bez pola potwierdzenia ostrzeżenia: 400 z komunikatem, bez zapisu', async () => {
+    const res = await system({ originAck: '' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.');
+    expect(res.body).toContain('>Firma X</textarea>');
+    expect(h.integrations.list()).toHaveLength(0);
+  });
+  it('szczegóły grupy w trybie system: tryb z odmianą, nadpisy, odbiorcy, ostrzeżenie i brak potwierdzenia', async () => {
+    await system();
+    const detail = (await get(`/integracje/${groupRow().id}`)).body;
+    for (const t of ['nadawca z systemu: 1 nadpis, 2 odbiorców', 'Nadpisy', 'Firma X', '48601000002, 48601000003', SYSTEM_CONFIRM_NOTE, 'Dostęp do grupy chroni prefiks']) expect(detail).toContain(t);
+    await post(`/integracje/${groupRow().id}/edytuj`, formBody({ mode: 'system', origs: 'Firma X\nDyspozytor\nSerwerownia', prefix: 'Alert', originAck: 'on' }));
+    expect((await get(`/integracje/${groupRow().id}`)).body).toContain('nadawca z systemu: 3 nadpisy, 2 odbiorców');
+  });
+  it('szczegóły grupy w trybie lists nie pokazują ostrzeżenia o nadpisie ani zdania o braku potwierdzenia', async () => {
+    await create();
+    const detail = (await get(`/integracje/${groupRow().id}`)).body;
+    expect(detail).not.toContain('Dostęp do grupy chroni prefiks');
+    expect(detail).not.toContain(SYSTEM_CONFIRM_NOTE);
+  });
+  it('edycja grupy w trybie system: pole ostrzeżenia zaznaczone, nadpisy w polu', async () => {
+    await system();
+    const edit = (await get(`/integracje/${groupRow().id}/edytuj`)).body;
+    expect(edit).toContain('name="originAck" value="1" checked');
+    expect(edit).toContain('>Firma X</textarea>');
+    expect(edit).toContain('name="mode" value="system" checked');
+  });
+  it('„Sprawdź” w trybie system: nadpis z próbki na liście, prefiks pasuje, potwierdzenie niedostępne', async () => {
+    const res = await system({ action: 'sprawdz', tryb: 'zaawansowany', sampleFrom: 'FirmaX', sampleText: 'Alert: awaria' });
+    expect(res.statusCode).toBe(200);
+    for (const t of ['Nadawca na liście', 'Prefiks pasuje', SYSTEM_CONFIRM_NOTE]) expect(res.body).toContain(t);
+    expect(h.integrations.list()).toHaveLength(0);
   });
 });

@@ -1,4 +1,5 @@
 import { OUTBOUND_EVENTS, defaultInboundConfig, defaultOutboundConfig, type InboundConfig, type IntegrationConfig, type IntegrationKind, type MailInConfig, type OutboundConfig, type GroupMember, type AgentConfig, type PowerAutomateConfig, type SmsGroupConfig } from '../../integrations/config.ts';
+import { SYSTEM_CONFIRM_NOTE } from '../../integrations/group/confirm.ts';
 import { RULE_OPS, ruleOpLabel, type RuleOp } from '../../integrations/conditions.ts';
 import { safeUrl } from '../../integrations/enrich.ts';
 import { plural } from '../../text/plural.ts';
@@ -713,7 +714,7 @@ function sectionBodyOutbound(v: IntegrationFormValues): string {
  */
 export interface GuardWords { unit: string; throttleHint: string; payloadHint: string; extraField?: string }
 
-const GUARD_WORDS: GuardWords = {
+export const GUARD_WORDS: GuardWords = {
   unit: 'zdarzeń',
   throttleHint: 'Zdarzenia ponad limit w oknie otrzymują wpis „limit” bez SMS-a. Pierwsze przekroczenie w oknie jest zgłaszane mailem do administratora.',
   payloadHint: 'Przydatne podczas uruchamiania: ładunek z dziennika można użyć jako próbki. Ładunki mogą zawierać dane wrażliwe, dlatego opcję zaleca się włączać tylko na czas konfiguracji.',
@@ -884,6 +885,9 @@ export function countForms(n: number, one: string, few: string, many: string): s
 }
 
 /** Do dziesięciu pozycji listy w szczegółach, dalej „i N więcej”; nazwa przed numerem w nawiasie. */
+/** Spec 6.7: ostrzeżenie nad szczegółami grupy w trybie „Nadawca z systemu”. */
+const SYSTEM_GROUP_WARNING = 'Nadpis nie potwierdza tożsamości nadawcy. Dostęp do grupy chroni prefiks, dlatego nie należy go przekazywać osobom, które nie zarządzają bramką ani aplikacją wysyłającą.';
+
 function memberWords(members: GroupMember[]): string {
   if (members.length === 0) return '<span class="fail">pusta lista</span>';
   const shown = members.slice(0, 10).map((m) => (m.name ? `${m.name} (${m.phone})` : m.phone));
@@ -932,18 +936,23 @@ function configRows(row: IntegrationRow, apiUrl: string | null, simple: Integrat
     const cfg = c as SmsGroupConfig;
     const mode = cfg.mode === 'lists'
       ? `osobne listy: ${count(cfg.senders.length, 'nadawca', 'nadawców')}, ${count(cfg.recipients.length, 'odbiorca', 'odbiorców')}`
-      : `grupa zamknięta: ${count(cfg.members.length, 'członek', 'członków')}`;
+      : cfg.mode === 'system'
+        ? `nadawca z systemu: ${countForms(cfg.origs.length, 'nadpis', 'nadpisy', 'nadpisów')}, ${count(cfg.recipients.length, 'odbiorca', 'odbiorców')}`
+        : `grupa zamknięta: ${count(cfg.members.length, 'członek', 'członków')}`;
     rows.push(kvRow('Tryb', esc(mode)));
     rows.push(kvRow('Prefiks', cfg.prefix === '' ? '<span class="dim">bez prefiksu: każdy SMS od uprawnionego numeru</span>' : `<span class="m">${esc(cfg.prefix)}</span>`));
     if (cfg.mode === 'lists') {
       rows.push(kvRow('Nadawcy', memberWords(cfg.senders), true));
+      rows.push(kvRow('Odbiorcy', memberWords(cfg.recipients), true));
+    } else if (cfg.mode === 'system') {
+      rows.push(kvRow('Nadpisy', cfg.origs.length === 0 ? '<span class="fail">pusta lista</span>' : esc(cfg.origs.join(', ')), true));
       rows.push(kvRow('Odbiorcy', memberWords(cfg.recipients), true));
     } else {
       rows.push(kvRow('Członkowie', memberWords(cfg.members), true));
     }
     const text = cfg.text.mode === 'body' ? 'sama treść' : cfg.text.mode === 'sender_body' ? 'nadawca i treść' : 'szablon Liquid';
     rows.push(kvRow('Treść', `${esc(text)} · do ${esc(cfg.maxParts)} części, nadmiar: ${cfg.overflow === 'truncate' ? 'przycięcie' : 'odrzucenie'}`));
-    rows.push(kvRow('Potwierdzenie do nadawcy', cfg.confirm.enabled ? 'tak' : 'nie'));
+    rows.push(kvRow('Potwierdzenie do nadawcy', cfg.mode === 'system' ? `<span class="dim">${esc(SYSTEM_CONFIRM_NOTE)}</span>` : cfg.confirm.enabled ? 'tak' : 'nie'));
   } else if (row.kind === 'power_automate') {
     const cfg = c as PowerAutomateConfig;
     rows.push(kvRow('Usługa', row.serviceId === null ? '<span class="dim">domyślna klucza</span>' : esc(row.serviceId), row.serviceId !== null));
@@ -1079,6 +1088,7 @@ export function integrationDetailPage(d: IntegrationDetail): string {
     ${mailbox}
     <div class="panel">
       <div class="panel-h"><div class="lab">Konfiguracja</div><div class="m dim">24 h: ${esc(d.view.counts.sent)} wysłane · ${countForms(d.view.counts.errors, 'błąd', 'błędy', 'błędów')}</div></div>
+      ${row.kind === 'sms_group' && (row.config as SmsGroupConfig).mode === 'system' ? `<div class="warn">${esc(SYSTEM_GROUP_WARNING)}</div>` : ''}
       <div class="kv">${configRows(row, d.apiUrl, d.simple ?? null)}</div>
     </div>
     ${row.kind === 'power_automate' ? powerAutomatePanel(d.apiUrl, `/integracje/${row.id}`) : ''}

@@ -1,6 +1,7 @@
+import { SYSTEM_CONFIRM_NOTE } from '../../integrations/group/confirm.ts';
 import type { SmsGroupPreview } from '../../integrations/pipeline.ts';
 import type { GroupFormValues } from '../group-form.ts';
-import { checkbox, guideHtml, kindLabel, radio, ruleRows, sectionBasics, sectionGuard, textarea, type FormContext } from './integrations.ts';
+import { checkbox, GUARD_WORDS, guideHtml, kindLabel, radio, ruleRows, sectionBasics, sectionGuard, textarea, type FormContext } from './integrations.ts';
 import { esc } from './layout.ts';
 
 export interface GroupFormOptions {
@@ -13,6 +14,8 @@ export interface GroupFormOptions {
 
 const hint = (text: string) => `<div class="hint">${esc(text)}</div>`;
 const MEMBER_HINT = 'Jeden numer w wierszu, po numerze opcjonalna nazwa, np. 601 000 001 Anna Nowak';
+/** Spec 6.1: ostrzeżenie trybu „Nadawca z systemu” bezpośrednio pod wyborem trybu. */
+const SYSTEM_WARNING = 'Nadpis nie potwierdza tożsamości nadawcy. Sieć komórkowa sprawdza kartę SIM telefonu, ale nie sprawdza nadpisu. Każdy, kto zna nadpis, może go ustawić w dowolnej bramce SMS i wysłać wiadomość na numer bramki. Przed rozesłaniem cudzej wiadomości na koszt konta chroni wyłącznie prefiks, którego nie znają osoby postronne.';
 
 function modeSwitch(ctx: FormContext, mode: 'prosty' | 'zaawansowany'): string {
   const base = ctx.row ? `/integracje/${ctx.row.id}/edytuj` : `/integracje/nowa?rodzaj=sms_group&ustawienie=${ctx.preset.id}`;
@@ -28,14 +31,23 @@ function modeSwitch(ctx: FormContext, mode: 'prosty' | 'zaawansowany'): string {
   </div>`;
 }
 
-/** Spec 6.1 p. 2: tryb dwoma polami opcji, trzy listy; pola trybu nieaktywnego chowa skrypt panelu, bez skryptu wszystkie są widoczne. */
+/**
+ * Spec 6.1 p. 2 i 1.14 spec 6.1: tryb trzema polami opcji, listy trybów; pola trybu nieaktywnego chowa skrypt panelu,
+ * bez skryptu wszystkie są widoczne. Odbiorców mają osobne listy i nadawca z systemu, dlatego ich blok stoi osobno.
+ */
 function sectionWho(v: GroupFormValues): string {
   return `<details open>
     <summary>Kto i do kogo</summary>
     <div class="field">
       <label>Tryb grupy</label>
-      <div class="choices">${radio('mode', 'lists', v.mode, 'Osobne listy')}${radio('mode', 'closed', v.mode, 'Grupa zamknięta')}</div>
-      ${hint('Osobne listy: wskazane numery piszą, inne numery odbierają. Grupa zamknięta: jedna lista członków, każdy pisze do pozostałych.')}
+      <div class="choices">${radio('mode', 'lists', v.mode, 'Osobne listy')}${radio('mode', 'closed', v.mode, 'Grupa zamknięta')}${radio('mode', 'system', v.mode, 'Nadawca z systemu')}</div>
+      ${hint('Osobne listy: wskazane numery piszą, inne numery odbierają. Grupa zamknięta: jedna lista członków, każdy pisze do pozostałych. Nadawca z systemu: aplikacja wysyła SMS z nadpisem, na przykład przez Twilio, a bramka rozsyła go do listy odbiorców.')}
+    </div>
+    <div data-show="mode=system">
+      <div class="warn">${esc(SYSTEM_WARNING)}</div>
+      <div class="field">
+        ${checkbox('originAck', v.originAck, 'Rozumiem, że nadpis nie potwierdza tożsamości nadawcy')}
+      </div>
     </div>
     <div data-show="mode=lists">
       <div class="field">
@@ -43,6 +55,15 @@ function sectionWho(v: GroupFormValues): string {
         ${textarea('senders', v.senders, 4, ' placeholder="601 000 001 Anna Nowak\n601 000 002 Piotr Zieliński"')}
         ${hint(`${MEMBER_HINT}. Do 100 numerów.`)}
       </div>
+    </div>
+    <div data-show="mode=system">
+      <div class="field">
+        <label for="origs">Nadpisy uprawnione do pisania</label>
+        ${textarea('origs', v.origs, 3, ' placeholder="Dyspozytor"')}
+        ${hint('Jeden nadpis w wierszu, do 11 znaków, do 10 nadpisów. Wpisz nadpis ustawiony dla Twojej firmy w aplikacji wysyłającej. Nie wpisuj nadpisów testowych ani ogólnych, na przykład infoSMS z konta testowego Twilio, ponieważ korzystają z nich także inni nadawcy.')}
+      </div>
+    </div>
+    <div data-show="mode!=closed">
       <div class="field">
         <label for="recipients">Numery odbiorców</label>
         ${textarea('recipients', v.recipients, 6, ' placeholder="601 000 011 Marek Kowalski\n601 000 012\n601 000 013 Jan Wiśniewski"')}
@@ -65,7 +86,8 @@ function sectionPrefix(v: GroupFormValues): string {
     <div class="field">
       <label for="prefix">Słowo wybierające grupę</label>
       <input id="prefix" name="prefix" value="${esc(v.prefix)}" placeholder="serwis" maxlength="20" style="max-width: 240px;">
-      ${hint('Słowo na początku SMS-a, które wybiera tę grupę. Wielkość liter bez znaczenia, po słowie spacja albo dwukropek. Puste pole oznacza każdy SMS od uprawnionego numeru.')}
+      <div data-show="mode!=system">${hint('Słowo na początku SMS-a, które wybiera tę grupę. Wielkość liter bez znaczenia, po słowie spacja albo dwukropek. Puste pole oznacza każdy SMS od uprawnionego numeru.')}</div>
+      <div data-show="mode=system">${hint('Prefiks jest w tym trybie obowiązkowy i liczy co najmniej 5 znaków. Działa jak hasło, dlatego wybierz słowo trudne do odgadnięcia, na przykład kod7319. Ustaw je na początku treści w aplikacji wysyłającej. Bramka zdejmuje prefiks, zanim roześle SMS.')}</div>
     </div>
   </details>`;
 }
@@ -80,7 +102,7 @@ function sectionText(v: GroupFormValues, advanced: boolean): string {
         ${radio('textMode', 'sender_body', v.textMode, 'Nadawca i treść')}<span class="dim m" style="font-size: 12px;">Anna Nowak: awaria pompy w hali B</span>
         ${advanced ? radio('textMode', 'liquid', v.textMode, 'Szablon Liquid') : ''}
       </div>
-      ${hint('Nadawca to nazwa przy numerze na liście, a bez nazwy sam numer')}
+      ${hint('Nadawcą jest nazwa przy numerze na liście, a bez nazwy numer albo nadpis')}
     </div>
     ${advanced ? `<div class="field">
       <label for="textTemplate">Szablon Liquid</label>
@@ -101,12 +123,19 @@ function sectionText(v: GroupFormValues, advanced: boolean): string {
 function sectionConfirm(v: GroupFormValues): string {
   return `<details open>
     <summary>Potwierdzenie</summary>
-    <div class="field">
+    <div class="field" data-show="mode!=system">
       ${checkbox('confirmEnabled', v.confirmEnabled, 'Odsyłaj nadawcy potwierdzenie z liczbą odbiorców')}
       ${hint('Potwierdzenie jest zwykłą wiadomością konta i kosztuje jak każda. Idzie wyłącznie do numeru z listy, po rozesłaniu albo po odrzuceniu z powodu długości. SMS pominięty zostaje bez odpowiedzi.')}
     </div>
+    <div class="field" data-show="mode=system">${hint(SYSTEM_CONFIRM_NOTE)}</div>
   </details>`;
 }
+
+/** Spec 6.5: w trybie `system` każdy SMS z nadpisem i prefiksem trafia do wszystkich odbiorców, więc podpowiedź o limicie burzy. */
+const GROUP_GUARD_WORDS = {
+  ...GUARD_WORDS,
+  extraField: `<div class="field" data-show="mode=system">${hint('Każdy SMS z uprawnionym nadpisem i prefiksem trafia do wszystkich odbiorców. Przy dużej liście warto obniżyć limit burzy.')}</div>`,
+};
 
 function sectionWhen(v: GroupFormValues): string {
   return `<details${v.rules.length > 0 || v.conditionMode === 'liquid' ? ' open' : ''}>
@@ -131,8 +160,8 @@ function sectionSample(v: GroupFormValues): string {
   return `<details open>
     <summary>Próbka do sprawdzenia</summary>
     <div class="field">
-      <label for="sampleFrom">Numer nadawcy</label>
-      <input id="sampleFrom" name="sampleFrom" value="${esc(v.sampleFrom)}" placeholder="pierwszy numer z listy" style="max-width: 240px;">
+      <label for="sampleFrom">Numer albo nadpis nadawcy</label>
+      <input id="sampleFrom" name="sampleFrom" value="${esc(v.sampleFrom)}" placeholder="pierwszy numer albo nadpis z listy" style="max-width: 240px;">
     </div>
     <div class="field">
       <label for="sampleText">Treść SMS-a</label>
@@ -150,7 +179,8 @@ function previewPanel(p: SmsGroupPreview): string {
   rows.push(`<div>Odbiorcy</div><div class="m">${p.recipients.length > 0 ? `${esc(p.recipients.join(', '))} <span class="dim">(${esc(p.recipients.length)})</span>` : '<span class="fail">brak</span>'}</div>`);
   rows.push(`<div>SMS</div><div>${p.text ? `<div class="ruler" style="padding: 0 0 4px;">${esc(p.text)}</div>` : '<span class="dim">pusty</span>'}</div>`);
   rows.push(`<div>Części</div><div class="m">${esc(p.parts)}</div>`);
-  rows.push(`<div>Potwierdzenie</div><div>${p.confirm === null ? '<span class="dim">wyłączone</span>' : `<span class="m">${esc(p.confirm)}</span>`}</div>`);
+  const confirm = p.confirmUnavailable ? `<span class="dim">${esc(SYSTEM_CONFIRM_NOTE)}</span>` : p.confirm === null ? '<span class="dim">wyłączone</span>' : `<span class="m">${esc(p.confirm)}</span>`;
+  rows.push(`<div>Potwierdzenie</div><div>${confirm}</div>`);
   return `<div class="panel" style="max-width: 760px;">
     <div class="panel-h"><div class="lab">Podgląd z próbki</div><div class="m dim">bez zapisu i bez wysyłki</div></div>
     ${p.error === null ? '' : `<div class="warn">${esc(p.error)}</div>`}
@@ -191,7 +221,7 @@ export function groupFormPage(ctx: FormContext, v: GroupFormValues, opts: GroupF
         ${sectionText(v, advanced)}
         ${sectionConfirm(v)}
         ${advanced ? sectionWhen(v) : '<input type="hidden" name="conditionMode" value="builder">'}
-        ${advanced ? sectionGuard(v) : `<input type="hidden" name="throttleLimit" value="${esc(v.throttleLimit)}"><input type="hidden" name="throttleWindow" value="${esc(v.throttleWindow)}"><input type="hidden" name="eventLogLimit" value="${esc(v.eventLogLimit)}">${v.storePayloads ? '<input type="hidden" name="storePayloads" value="1">' : ''}`}
+        ${advanced ? sectionGuard(v, GROUP_GUARD_WORDS) : `<input type="hidden" name="throttleLimit" value="${esc(v.throttleLimit)}"><input type="hidden" name="throttleWindow" value="${esc(v.throttleWindow)}"><input type="hidden" name="eventLogLimit" value="${esc(v.eventLogLimit)}">${v.storePayloads ? '<input type="hidden" name="storePayloads" value="1">' : ''}`}
         ${advanced ? sectionSample(v) : ''}
         ${ctx.preset.warning ? `<div class="notice">${esc(ctx.preset.warning)}</div>` : ''}
         <div class="bar">
