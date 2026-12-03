@@ -21,6 +21,10 @@ describe('groupFormToConfig', () => {
     [{ mode: 'closed', members: Array.from({ length: 501 }, (_, i) => `4860${String(1000000 + i)}`).join('\n') }, 'Numery członków: najwyżej 500.'],
     [{ prefix: 'dla serwisu' }, 'Prefiks: jedno słowo bez spacji, do 20 znaków.'],
     [{ prefix: 'x'.repeat(21) }, 'Prefiks: jedno słowo bez spacji, do 20 znaków.'],
+    [{ prefix: '' }, 'Podaj prefiks grupy.'],
+    [{ mode: 'closed', members: '601000005\n601000006', prefix: '' }, 'Podaj prefiks grupy.'],
+    [{ prefix: 'Alert:' }, 'Prefiks nie może zawierać dwukropka.'],
+    [{ prefix: 'serwis:awaria' }, 'Prefiks nie może zawierać dwukropka.'],
     [{ senders: '12 Jan' }, expect.stringContaining('„12 Jan”')],
     [{ recipients: '601000002\nabc' }, expect.stringContaining('„abc”')],
     [{ textMode: 'liquid', textTemplate: '' }, 'Szablon treści jest pusty.'],
@@ -28,6 +32,9 @@ describe('groupFormToConfig', () => {
     [{ maxParts: '12' }, 'Limit części: podaj liczbę od 1 do 9.'],
     [{ name: '' }, 'Podaj nazwę integracji.'],
   ])('błąd %o', (over, error) => expect(groupFormToConfig(groupFormValues({ ...base, ...over }), '48', engine)).toEqual({ ok: false, error }));
+  it('prefiks ze znakami specjalnymi innymi niż dwukropek zapisuje się', () => {
+    expect(groupFormToConfig(groupFormValues({ ...base, prefix: '!Hola' }), '48', engine)).toMatchObject({ ok: true, config: { prefix: '!Hola' } });
+  });
   it('osobne listy: nazwy odbiorców zapisują się i wracają do edycji', () => {
     const out = groupFormToConfig(groupFormValues({ ...base, recipients: '601 000 011 Marek Kowalski\n601000012\n601 000 013 Jan Wiśniewski' }), '48', engine);
     expect(out).toMatchObject({ ok: true, config: { recipients: [{ phone: '48601000011', name: 'Marek Kowalski' }, { phone: '48601000012', name: '' }, { phone: '48601000013', name: 'Jan Wiśniewski' }] } });
@@ -85,9 +92,10 @@ describe('tryb „Nadawca z systemu”', () => {
     [{ origs: '' }, 'Podaj co najmniej jeden nadpis uprawniony do pisania.'],
     [{ origs: '8080' }, 'Nadpis „8080” jest nieprawidłowy. Nadpis liczy od 1 do 11 znaków i zawiera co najmniej jedną literę.'],
     [{ origs: Array.from({ length: 11 }, (_, i) => `Firma${i}`).join('\n') }, 'Nadpisy uprawnione do pisania: najwyżej 10.'],
-    [{ prefix: '' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
-    [{ prefix: 'Alrt' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
-    [{ prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' }, 'W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.'],
+    [{ prefix: '' }, 'Podaj prefiks grupy.'],
+    [{ prefix: 'Alert:' }, 'Prefiks nie może zawierać dwukropka.'],
+    [{ prefix: 'Alrt' }, 'W trybie „Nadawca z systemu” prefiks liczy co najmniej 5 znaków.'],
+    [{ prefix: '\u{1F6A8}\u{1F6A8}\u{1F6A8}' }, 'W trybie „Nadawca z systemu” prefiks liczy co najmniej 5 znaków.'],
     [{ prefix: 'dla serwisu' }, 'Prefiks: jedno słowo bez spacji, do 20 znaków.'],
     [{ originAck: '' }, 'Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.'],
     [{ recipients: '' }, 'Podaj co najmniej jeden numer odbiorcy.'],

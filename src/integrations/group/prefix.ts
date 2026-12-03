@@ -1,7 +1,39 @@
+import { GROUP_LIMITS, hasInvisible, prefixLength, type SmsGroupConfig } from '../config.ts';
 import { toGsm } from '../templates.ts';
 
 /** Postać do porównania prefiksu: polskie znaki sprowadzone do łacińskich, małe litery. „Łódź” i „lodz” to ten sam prefiks. */
 export const foldText = (text: string): string => toGsm(text).toLowerCase();
+
+/** Dwa prefiksy są tym samym prefiksem, gdy zgadzają się po `foldText`: „Serwis” i „serwis”, „Łódź” i „lodz”. */
+export const samePrefix = (a: string, b: string): boolean => foldText(a) === foldText(b);
+
+/** Problem z prefiksem grupy według reguły z 1.15; grupa z problemem nie rozsyła i nie zabiera SMS-ów innym kluczom. */
+export type PrefixProblem = 'missing' | 'colon' | 'invalid' | 'duplicate';
+
+/**
+ * Reguła prefiksu: obowiązkowy, bez dwukropka, bez białych znaków, do `GROUP_LIMITS.prefix` znaków,
+ * bez znaków niewidocznych i sterujących, w trybie `system` co najmniej `GROUP_LIMITS.systemPrefixMin` grafemów.
+ * `duplicate` oznacza trwały znacznik duplikatu z `integrations.prefix_duplicate`. Długość liczona jak
+ * w formularzu i w schemacie: limit górny po `length`, minimum trybu `system` po grafemach.
+ */
+export function prefixProblem(config: Pick<SmsGroupConfig, 'prefix' | 'mode'>, duplicate: boolean): PrefixProblem | null {
+  const { prefix } = config;
+  if (prefix === '') return 'missing';
+  if (prefix.includes(':')) return 'colon';
+  if (/\s/.test(prefix) || prefix.length > GROUP_LIMITS.prefix || hasInvisible(prefix)) return 'invalid';
+  if (config.mode === 'system' && prefixLength(prefix) < GROUP_LIMITS.systemPrefixMin) return 'invalid';
+  return duplicate ? 'duplicate' : null;
+}
+
+/** Przyczyna do dziennika grupy, panelu i komunikatu agenta. `holder`: nazwa grupy, która zachowała prefiks. */
+export function prefixProblemReason(problem: PrefixProblem, holder: string | null): string {
+  switch (problem) {
+    case 'missing': return 'grupa bez prefiksu';
+    case 'colon': return 'prefiks zawiera dwukropek';
+    case 'invalid': return 'prefiks niezgodny z zasadami grupy';
+    case 'duplicate': return holder === null ? 'prefiks używany przez inną grupę' : `prefiks używany przez grupę ${holder}`;
+  }
+}
 
 export type PrefixMatch = { ok: true; body: string } | { ok: false; reason: 'no_prefix' | 'empty' };
 

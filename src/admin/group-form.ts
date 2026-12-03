@@ -126,11 +126,13 @@ export function groupFormToConfig(v: GroupFormValues, countryCode: string, engin
     members = parsedMembers.members;
   }
 
+  if (v.prefix === '') return fail('Podaj prefiks grupy.');
+  if (v.prefix.includes(':')) return fail('Prefiks nie może zawierać dwukropka.');
   if (/\s/.test(v.prefix) || v.prefix.length > GROUP_LIMITS.prefix) return fail(`Prefiks: jedno słowo bez spacji, do ${GROUP_LIMITS.prefix} znaków.`);
   if (hasInvisible(v.prefix)) return fail('Prefiks nie może zawierać znaków niewidocznych ani sterujących.');
   if (v.mode === 'system') {
     if (prefixLength(v.prefix) < GROUP_LIMITS.systemPrefixMin) {
-      return fail(`W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);
+      return fail(`W trybie „Nadawca z systemu” prefiks liczy co najmniej ${GROUP_LIMITS.systemPrefixMin} znaków.`);
     }
     if (!v.originAck) return fail('Zaznacz pole „Rozumiem, że nadpis nie potwierdza tożsamości nadawcy”.');
   }

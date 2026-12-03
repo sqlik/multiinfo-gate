@@ -67,7 +67,7 @@ describe('„Sprawdź” wymaga tych samych warunków co zapis', () => {
     it(`tryb ${tryb}: prefiks Alrt i brak pola ostrzeżenia dają 400 bez podglądu i bez zapisu`, async () => {
       const short = await create({ ...SYS, prefix: 'Alrt', action: 'sprawdz', tryb });
       expect(short.statusCode).toBe(400);
-      expect(short.body).toContain('W trybie „Nadawca z systemu” prefiks jest obowiązkowy i liczy co najmniej 5 znaków.');
+      expect(short.body).toContain('W trybie „Nadawca z systemu” prefiks liczy co najmniej 5 znaków.');
       expect(short.body).not.toContain('Podgląd z próbki');
       const noAck = await create({ ...SYS, originAck: '', action: 'sprawdz', tryb });
       expect(noAck.statusCode).toBe(400);
