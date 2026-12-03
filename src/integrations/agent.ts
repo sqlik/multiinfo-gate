@@ -16,12 +16,14 @@ import { findLinks } from '../links/detect.ts';
 import { fitPrepared, onceSettings, prepareLinks, type LinkRequest, type PreparedText } from '../links/shortener.ts';
 import type { AgentDraftsRepo } from '../store/agent-drafts.ts';
 import type { LinkMode } from '../store/api-keys.ts';
+import { visibleToKey } from '../store/inbound-messages.ts';
 import { measureText, type EncodingRequest } from '../text/measure.ts';
 import { InvalidPhoneError, normalizePhone, normalizeRecipient } from '../text/phone.ts';
 import { segmentText } from '../text/segment.ts';
 import { warsawShort, warsawStamp } from '../time/warsaw.ts';
 import type { AgentScope, GroupMember, SmsGroupConfig } from './config.ts';
-import { foldText } from './group/prefix.ts';
+import { groupHasPrefixProblem } from './group/owner.ts';
+import { foldText, prefixProblem, prefixProblemReason } from './group/prefix.ts';
 import { buildAgentGroupContext, dispatch, renderGroupText, type Noter, type PipelineDeps, type SmsGroupIntegration } from './pipeline.ts';
 import { payloadForLog } from './power-automate.ts';
 import { TemplateError } from './templates.ts';
@@ -397,8 +399,9 @@ function findGroup(deps: AgentDeps, ctx: ConnectionContext, query: string): { gr
   const wanted = foldText(query.trim());
   const byName = groups.filter((g) => foldText(g.name) === wanted);
   // W trybie „Nadawca z systemu” prefiks jest jedynym sekretem grupy, dlatego taką grupę agent znajduje wyłącznie po nazwie.
+  // Prefiks należy do grupy, która go zachowała, dlatego grupa z problemem prefiksu nie odpowiada na wyszukiwanie po prefiksie.
   const found = byName.length > 0 ? byName
-    : groups.filter((g) => g.config.mode !== 'system' && g.config.prefix !== '' && foldText(g.config.prefix) === wanted);
+    : groups.filter((g) => g.config.mode !== 'system' && g.config.prefix !== '' && !groupHasPrefixProblem(g) && foldText(g.config.prefix) === wanted);
   if (found.length === 1) return { group: found[0]!, names };
   if (found.length > 1) {
     throw new AgentError('group_ambiguous', `Nazwa „${query}” pasuje do kilku grup: ${found.map((g) => g.name).join(', ')}. Podaj pełną nazwę grupy.`);
@@ -406,6 +409,19 @@ function findGroup(deps: AgentDeps, ctx: ConnectionContext, query: string): { gr
   throw new AgentError('group_unknown', groups.length === 0
     ? 'Klucz integracji nie obejmuje żadnej włączonej grupy SMS. Grupy zakłada administrator bramki.'
     : `Grupa „${query}” nie istnieje albo jest wyłączona. Dostępne grupy: ${names.join(', ')}.`);
+}
+
+/**
+ * Grupa z problemem prefiksu (1.15) nie działa w całości, dlatego agent nie przygotuje ani nie wyśle przez nią SMS-a
+ * i otrzymuje przyczynę. Prefiks jest unikalny w całej bramce, dlatego nazwę grupy, która go zachowała, agent otrzymuje
+ * tylko wtedy, gdy ta grupa należy do jego klucza.
+ */
+function refuseBrokenGroup(deps: AgentDeps, ctx: ConnectionContext, group: SmsGroupIntegration): void {
+  const problem = prefixProblem(group.config, group.prefixDuplicate === 1);
+  if (problem === null) return;
+  const taken = problem === 'duplicate' ? deps.integrations.prefixTaken(group.config.prefix, group.id) : null;
+  const holder = taken !== null && deps.integrations.get(taken.id)?.apiKeyId === ctx.key.id ? taken.name : null;
+  throw new AgentError('group_unknown', `Grupa ${group.name} nie działa: ${prefixProblemReason(problem, holder)}. Prefiks grupy ustawia administrator bramki.`);
 }
 
 /** Odbiorcy jak w `runSmsGroup`: lista odbiorców w trybie dwóch list, wszyscy członkowie w trybie wspólnej listy. */
@@ -434,6 +450,7 @@ export function prepareGroup(
 ): { preview: GroupPreview; recipients: GroupMember[]; confirm: string | null } {
   const schedule = scheduleOf(input.startAt, now);
   const { group, names } = findGroup(deps, ctx, input.group);
+  refuseBrokenGroup(deps, ctx, group);
   const members = groupMembers(group.config);
   if (members.length === 0) {
     throw new AgentError('group_empty', `Grupa ${group.name} nie zawiera odbiorców. Listę uzupełnia administrator w panelu bramki.`);
@@ -552,8 +569,9 @@ export function prepareReplies(deps: AgentDeps, ctx: ConnectionContext, items: R
   const orig = senderOptions(deps, ctx).orig;
   const checked = items.map((item) => {
     const original = deps.inbound.get(item.inboundId);
-    // SMS powiadomień bramki i SMS spoza usług klucza są dla agenta niewidoczne, tak jak w API.
-    if (!original || original.system === 1 || original.accountId !== ctx.account.id || !ctx.auth.allowedServiceIds.includes(original.serviceId)) {
+    // SMS powiadomień bramki, SMS spoza usług klucza i SMS grupy innego klucza są dla agenta niewidoczne, tak jak w API.
+    if (!original || original.system === 1 || original.accountId !== ctx.account.id || !ctx.auth.allowedServiceIds.includes(original.serviceId)
+      || !visibleToKey(original, ctx.key.id)) {
       throw new AgentError('inbound_unknown', `Odebrany SMS ${item.inboundId} nie istnieje albo nie należy do usług klucza integracji.`);
     }
     try {
@@ -606,6 +624,8 @@ function sendGroup(deps: AgentDeps, ctx: ConnectionContext, draftId: string, pay
     throw new AgentError('group_unknown', `Grupa ${payload.group} nie istnieje albo jest wyłączona. Przygotuj wysyłkę ponownie.`);
   }
   const group = row as SmsGroupIntegration;
+  // Grupa mogła zostać oznaczona jako duplikat albo zmieniona w bazie od chwili podglądu.
+  refuseBrokenGroup(deps, ctx, group);
   const count = payload.to.length;
   const label = `Wyślij SMS do grupy ${group.name}`;
   const groupNote: Noter = (result, extra = {}) => {

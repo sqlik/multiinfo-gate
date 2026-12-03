@@ -121,6 +121,7 @@ export class NotificationScanner {
     const mail = composeDaily(settings, {
       day,
       messages: this.deps.messages.countSince(since),
+      // Podsumowanie dla administratora obejmuje SMS-y wszystkich kluczy, także SMS-y grup.
       inbound: this.deps.inbound.countSince(since),
       integrationsTroubled: this.deps.integrations.countTroubled(since),
       ...(this.deps.mailIn ? { mailboxes: this.deps.mailIn.counts() } : {}),

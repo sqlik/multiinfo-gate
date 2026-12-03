@@ -41,7 +41,7 @@ export function registerInboundViewRoutes(app: FastifyInstance, deps: AdminDeps,
     const konto = Number.parseInt(text(q.konto) ?? '', 10) || null;
     const filters = { konto, usluga: text(q.usluga), od: text(q.od), dzienOd: day(q.dzienOd), dzienDo: day(q.dzienDo) };
     const offset = Math.max(0, Number.parseInt(text(q.offset) ?? '0', 10) || 0);
-    // Jeden wiersz ponad stronę, żeby wiedzieć, czy jest następna.
+    // Jeden wiersz ponad stronę, żeby wiedzieć, czy jest następna. Bez viewerKeyId: panel widzi SMS-y wszystkich kluczy.
     const rows: InboundRow[] = deps.inbound.list({
       ...(filters.konto === null ? {} : { accountId: filters.konto }),
       ...(filters.usluga === null ? {} : { serviceIds: [filters.usluga] }),
@@ -60,6 +60,7 @@ export function registerInboundViewRoutes(app: FastifyInstance, deps: AdminDeps,
   });
 
   app.get<{ Params: { id: string } }>('/odebrane/:id', async (request, reply) => {
+    // Panel widzi każdy SMS, także SMS z prefiksem grupy, który należy do jednego klucza.
     const row = deps.inbound.get(request.params.id);
     if (!row) return reply.callNotFound();
     reply.type('text/html; charset=utf-8');

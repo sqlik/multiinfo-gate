@@ -164,6 +164,7 @@ export async function handleSend(job: Job, deps: WorkerDeps, now: Date): Promise
   const text = String(job.payload.text ?? message.body ?? '');
   const deliveryReport = job.payload.deliveryReport !== false;
   // Odpowiedź w wątku: Multiinfo dostaje identyfikator wiadomości przychodzącej; bez niej wysyłamy zwyczajnie.
+  // Bez sprawdzenia właściciela: wspólna droga wysyłki (`submitMessages`) przyjęła inReplyTo tylko dla SMS-a widocznego dla klucza.
   const inReplyTo = message.inReplyTo ? deps.inbound.get(message.inReplyTo) : undefined;
 
   try {

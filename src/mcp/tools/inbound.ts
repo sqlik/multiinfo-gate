@@ -80,7 +80,7 @@ export const prepareRepliesTool: ToolDef = {
     const { items } = raw as z.infer<typeof repliesInput>;
     const conn = connOf(ctx);
     const { confirm, drafts } = prepareReplies(ctx.deps, conn, items, ctx.now, { apps: ctx.apps });
-    // prepareReplies sprawdził każdą pozycję, więc odebrany SMS istnieje i należy do usług klucza.
+    // prepareReplies sprawdził każdą pozycję, więc odebrany SMS istnieje, należy do usług klucza i jest dla klucza widoczny.
     const originals = new Map(drafts.map((d) => {
       const row = ctx.deps.inbound.get(d.inboundId)!;
       return [d.inboundId, inboundItem(row, answersTo(ctx.deps, conn.key.id, row))] as const;
