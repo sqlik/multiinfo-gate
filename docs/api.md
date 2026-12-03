@@ -3101,7 +3101,8 @@ bramki, a sposób jej usunięcia opisuje [Rozwiązywanie problemów](problemy.md
 Ten sam adres na porcie panelu (przez tunel SSH albo HTTPS za proxy) odpowiada szczegółami:
 wersją, głębokością kolejki, kontami z dniami do wygaśnięcia certyfikatu, stanem odbiornika
 i polem `integrations`. To ostatnie zawiera liczbę włączonych integracji (`enabled`)
-i integracji z błędem w ostatniej dobie (`troubled24h`). Błędy integracji nie zmieniają statusu,
+i integracji z błędem w ostatniej dobie (`troubled24h`). Od wersji 1.15.1 `troubled24h` pomija błędy
+sprzed ostatniej zmiany integracji w panelu, tak jak stan „błąd” na liście integracji. Błędy integracji nie zmieniają statusu,
 bo dotyczą aplikacji, nie bramki. Gdy w serwisie GitHub dostępne jest nowsze wydanie bramki, odpowiedź ma też
 pole `release` z numerem (`version`) i odnośnikiem do opisu zmian (`url`). Pole znika po
 aktualizacji albo po odłożeniu wydania w panelu.

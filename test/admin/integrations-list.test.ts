@@ -5,6 +5,8 @@ import { guideHtml } from '../../src/admin/views/integrations.ts';
 import { startAdminHarness, seedAccount, type AdminHarness } from '../helpers/admin-app.ts';
 
 const NOW = new Date('2026-08-25T10:00:00Z');
+// Integracja utworzona dwa dni wcześniej: od 1.15.1 stan „błąd” liczy wyłącznie błędy po ostatniej zmianie integracji.
+const CREATED = new Date(NOW.getTime() - 48 * 3_600_000);
 
 let h: AdminHarness;
 let apiKeyId: number;
@@ -25,7 +27,7 @@ function seedInbound(name = 'Kuma produkcja'): number {
   const preset = presetById('uptime-kuma')!;
   return h.integrations.insert({
     name, kind: 'webhook_in', apiKeyId, serviceId: null, orig: null, preset: preset.id, enabled: 1,
-    config: { ...defaultInboundConfig(), ...preset.inbound }, secrets: { token: 'Bearer x' }, storePayloads: 0, createdAt: NOW,
+    config: { ...defaultInboundConfig(), ...preset.inbound }, secrets: { token: 'Bearer x' }, storePayloads: 0, createdAt: CREATED,
   });
 }
 

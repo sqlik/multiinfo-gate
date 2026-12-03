@@ -362,10 +362,14 @@ export class IntegrationsRepo {
   }
 
   /** Integracje z choć jednym wpisem error/rejected/undelivered/throttled od chwili `since` - kafelek przeglądu. */
+  /**
+   * Integracje z błędem od `since`, który wystąpił po ostatniej zmianie integracji w panelu (`updated_at`), tak jak
+   * stan „błąd” na liście: poprawa w formularzu zdejmuje integrację z plakietki, przeglądu i `/healthz` od razu.
+   */
   countTroubled(since: Date): number {
     const row = this.db.prepare(
-      `SELECT COUNT(DISTINCT integration_id) AS n FROM integration_events
-        WHERE at >= ? AND result IN ('error', 'rejected', 'undelivered', 'throttled')`,
+      `SELECT COUNT(DISTINCT e.integration_id) AS n FROM integration_events e JOIN integrations i ON i.id = e.integration_id
+        WHERE e.at >= ? AND e.at >= i.updated_at AND e.result IN ('error', 'rejected', 'undelivered', 'throttled')`,
     ).get(since.toISOString()) as { n: number };
     return row.n;
   }

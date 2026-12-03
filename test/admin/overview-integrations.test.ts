@@ -3,6 +3,8 @@ import { defaultInboundConfig, defaultMailInConfig } from '../../src/integration
 import { startAdminHarness, seedAccount, type AdminHarness } from '../helpers/admin-app.ts';
 
 const NOW = new Date('2026-08-25T10:00:00Z');
+// Integracja utworzona dwa dni wcześniej: od 1.15.1 stan „błąd” liczy wyłącznie błędy po ostatniej zmianie integracji.
+const CREATED = new Date(NOW.getTime() - 48 * 3_600_000);
 
 let h: AdminHarness;
 let apiKeyId: number;
@@ -23,7 +25,7 @@ describe('GET /przeglad - integracje', () => {
   it('kafelek liczy integracje z błędami w dobie i pokazuje ostrzeżenie', async () => {
     const id = h.integrations.insert({
       name: 'Kuma', kind: 'webhook_in', apiKeyId, serviceId: null, orig: null, preset: 'uptime-kuma', enabled: 1,
-      config: defaultInboundConfig(), secrets: {}, storePayloads: 0, createdAt: NOW,
+      config: defaultInboundConfig(), secrets: {}, storePayloads: 0, createdAt: CREATED,
     });
     h.integrationEvents.record({ integrationId: id, at: new Date(NOW.getTime() - 3_600_000), result: 'error', reason: 'pusta treść', logLimit: 200 });
     h.integrationEvents.record({ integrationId: id, at: new Date(NOW.getTime() - 60_000), result: 'throttled', logLimit: 200 });
