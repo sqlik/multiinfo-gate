@@ -399,9 +399,11 @@ function findGroup(deps: AgentDeps, ctx: ConnectionContext, query: string): { gr
   const wanted = foldText(query.trim());
   const byName = groups.filter((g) => foldText(g.name) === wanted);
   // W trybie „Nadawca z systemu” prefiks jest jedynym sekretem grupy, dlatego taką grupę agent znajduje wyłącznie po nazwie.
-  // Prefiks należy do grupy, która go zachowała, dlatego grupa z problemem prefiksu nie odpowiada na wyszukiwanie po prefiksie.
-  const found = byName.length > 0 ? byName
-    : groups.filter((g) => g.config.mode !== 'system' && g.config.prefix !== '' && !groupHasPrefixProblem(g) && foldText(g.config.prefix) === wanted);
+  // Prefiks należy do grupy, która go zachowała, dlatego najpierw pasują grupy bez problemu prefiksu i duplikat w tym samym
+  // kluczu nie daje niejednoznaczności. Gdy pasuje wyłącznie jedna grupa z problemem, agent otrzymuje odmowę z przyczyną.
+  const byPrefix = groups.filter((g) => g.config.mode !== 'system' && g.config.prefix !== '' && foldText(g.config.prefix) === wanted);
+  const working = byPrefix.filter((g) => !groupHasPrefixProblem(g));
+  const found = byName.length > 0 ? byName : working.length > 0 || byPrefix.length > 1 ? working : byPrefix;
   if (found.length === 1) return { group: found[0]!, names };
   if (found.length > 1) {
     throw new AgentError('group_ambiguous', `Nazwa „${query}” pasuje do kilku grup: ${found.map((g) => g.name).join(', ')}. Podaj pełną nazwę grupy.`);
