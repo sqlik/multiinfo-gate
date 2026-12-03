@@ -361,8 +361,9 @@ zapisane po aktualizacji nie znajdują się w tej kopii.
 
 Objaw: lista integracji pokazuje grupę SMS w stanie „błąd konfiguracji” razem z przyczyną, na
 przykład „grupa bez prefiksu”. Grupa nie rozsyła SMS-ów, a przycisk **Włącz** jej nie włącza.
-Dziennik grupy zawiera wpis „błąd” z tą samą przyczyną, gdy uprawniony nadawca wyśle SMS, który
-przed aktualizacją trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
+Dziennik włączonej grupy zawiera wpis „błąd” z tą samą przyczyną po każdym starcie bramki, w tym
+po aktualizacji. Taki wpis powstaje także wtedy, gdy uprawniony nadawca wyśle SMS, który przed
+aktualizacją trafiłby do grupy. Gdy reguła powiadomień „Błąd integracji” jest włączona,
 administrator otrzymuje też powiadomienie, najwyżej jedno na godzinę dla grupy.
 
 ![Strona grupy w stanie „błąd konfiguracji”: ostrzeżenie z przyczyną „grupa bez prefiksu” i odnośnikiem do dokumentacji, wiersz Prefiks z informacją, że grupa nie działa, oraz wpis „błąd” w dzienniku](obrazki/grupa-blad-prefiksu.png)

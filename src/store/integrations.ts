@@ -244,6 +244,21 @@ export class IntegrationsRepo {
   }
 
   /**
+   * Grupy SMS zdolne do działania: włączone przy czynnym kluczu (nieodwołanym i ważnym w chwili `now`), wszystkie
+   * konta. Start bramki zapisuje wpis i powiadomienie tym z nich, które mają problem prefiksu. Grupa przy martwym
+   * kluczu i grupa wyłączona nie działałyby także z poprawnym prefiksem, dlatego nie otrzymują sygnału.
+   */
+  groupsAbleToWork(now: Date): GroupRow[] {
+    const raws = this.db.prepare(
+      `SELECT ${I_COLUMNS} FROM integrations i JOIN api_keys k ON k.id = i.api_key_id
+        WHERE i.kind = 'sms_group' AND i.enabled = 1
+          AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)
+        ORDER BY i.created_at, i.id`,
+    ).all(now.toISOString()) as Raw[];
+    return rowsOf(raws).filter(isSmsGroup);
+  }
+
+  /**
    * Grupy, które rezerwują prefiks, w kolejności pierwszeństwa: najpierw zdolne do działania (włączone przy
    * czynnym kluczu, czyli nieodwołanym i ważnym w chwili `now`), potem starsze, potem według identyfikatora.
    * Grupa przy martwym kluczu nadal rezerwuje prefiks, ale nie zatrzymuje grupy, która działa. Wszystkie konta

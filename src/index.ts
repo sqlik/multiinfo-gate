@@ -62,6 +62,7 @@ import { PackagesRepo } from './store/packages.ts';
 import { WebhookDeliveriesRepo } from './store/webhook-deliveries.ts';
 import { ClientPool } from './worker/clients.ts';
 import { Worker } from './worker/loop.ts';
+import { notePrefixProblemsAtStart } from './worker/integrations.ts';
 import { newIncidentId, startEmergency } from './startup/emergency.ts';
 import { isKeyMismatch, KeyMismatchError, verifyMasterKey } from './startup/key-check.ts';
 import { classifyStartupError, isListenError } from './startup/reason.ts';
@@ -185,6 +186,8 @@ async function startNormal(config: AppConfig, log: Logger, install: InstallKind 
   });
   const releases = new ReleaseChecker({ settings, notifier, log, enabled: config.updateCheck });
   const integrationEmit = { integrations, integrationEvents, guards, deliveries, jobs, engine, notifier, log, group: { accounts, apiKeys, messages, events, jobs, inbound, ...links } };
+  // Grupa, która po aktualizacji do 1.15 przestała działać, daje sygnał od razu, a nie przy pierwszym SMS-ie nadawcy.
+  notePrefixProblemsAtStart(integrationEmit, new Date());
 
   const backups = new BackupScheduler({
     db, dir: join(config.dataDir, 'backups'), retentionDays: config.backupRetentionDays, log,

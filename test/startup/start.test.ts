@@ -86,6 +86,47 @@ describe('start bramki', () => {
     check.close();
   });
 
+  it('start zapisuje wpis „błąd” i powiadomienie dla każdej włączonej grupy z problemem prefiksu przy czynnym kluczu (decyzja Tomka 2026-12-03)', async () => {
+    seedAdmin(keyA);
+    const db = openDatabase(dbPath());
+    const accountId = new AccountsRepo(db, keyA).insert(accountInput());
+    const keys = new ApiKeysRepo(db, keyA);
+    const addKey = (name: string) => keys.insert({
+      accountId, name, keyHash: `h-${name}`, keyPrefix: `p-${name}`, defaultServiceId: '24138', defaultOrig: null,
+      maxParts: 9, ratePerMin: 60, webhookUrl: null, webhookSecret: null, serviceIds: ['24138'],
+    });
+    const apiKeyId = addKey('Dyspozytornia');
+    const oldKey = addKey('Dyspozytornia 2025');
+    keys.revoke(oldKey);
+    const repo = new IntegrationsRepo(db, keyA);
+    const group = (name: string, prefix: string, enabled: 0 | 1, keyId = apiKeyId) => repo.insert({
+      name, kind: 'sms_group', apiKeyId: keyId, serviceId: null, orig: null, preset: 'sms-grupa', enabled,
+      config: { ...defaultSmsGroupConfig(), prefix }, secrets: {}, storePayloads: 0, createdAt: new Date('2026-11-01T08:00:00Z'),
+    });
+    const dyzur = group('Dyżur IT', '', 1);
+    const alarmy = group('Alarmy hali B', 'alarm:', 1);
+    group('Flota zapasowa', '', 0);
+    group('Dyżur IT 2025', '', 1, oldKey);
+    group('Ekipa serwisowa', 'serwis', 1);
+    db.close();
+    running = await start(keyA);
+    expect(running.mode).toBe('normal');
+    expect(entries.filter((e) => e.msg === 'grupa.problem_prefiksu')).toEqual([
+      { level: 'warn', msg: 'grupa.problem_prefiksu', fields: { integrationId: dyzur, problem: 'missing' } },
+      { level: 'warn', msg: 'grupa.problem_prefiksu', fields: { integrationId: alarmy, problem: 'colon' } },
+    ]);
+    const check = new Database(dbPath(), { readonly: true });
+    expect(check.prepare('SELECT integration_id AS id, result, reason FROM integration_events ORDER BY id').all()).toEqual([
+      { id: dyzur, result: 'error', reason: 'grupa bez prefiksu' },
+      { id: alarmy, result: 'error', reason: 'prefiks zawiera dwukropek' },
+    ]);
+    expect(check.prepare("SELECT event, subject_key AS subject, summary FROM notification_queue ORDER BY id").all()).toEqual([
+      { event: 'integration_error', subject: `integration:${dyzur}`, summary: 'Dyżur IT: grupa bez prefiksu' },
+      { event: 'integration_error', subject: `integration:${alarmy}`, summary: 'Alarmy hali B: prefiks zawiera dwukropek' },
+    ]);
+    check.close();
+  });
+
   it('pierwszy start na pustym katalogu pracuje normalnie, bez kopii, z zapisaną wersją', async () => {
     running = await start(keyA);
     expect(running.mode).toBe('normal');
