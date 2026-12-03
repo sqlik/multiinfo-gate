@@ -87,6 +87,12 @@ function mailboxStateCell(v: IntegrationView): string {
   return '<span class="st"><span class="dot dot-wait"></span>czeka na pierwsze sprawdzenie</span>';
 }
 
+/**
+ * Przyczyna problemu prefiksu pod stanem na liście. Stan „błąd konfiguracji” ma też grupa wyłączona, dlatego dopisek
+ * odróżnia ją od włączonej grupy, która po aktualizacji przestała działać i wymaga pilnej poprawy.
+ */
+const prefixProblemNote = (v: IntegrationView): string => `${v.prefixProblem}${v.row.enabled === 0 ? ', grupa wyłączona' : ''}`;
+
 function stateCell(v: IntegrationView): string {
   if (v.prefixProblem) return BROKEN_STATE;
   if (v.row.kind === 'mail_in') return mailboxStateCell(v);
@@ -224,7 +230,7 @@ export function integrationsPage(views: IntegrationView[], filter: IntegrationsF
       </td>
       <td><span class="tag">${esc(kindLabel(v.row.kind))}</span></td>
       <td>${esc(v.keyName)} <span class="dim">· ${esc(v.accountName)}</span></td>
-      <td>${stateCell(v)}${v.prefixProblem ? `<div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(v.prefixProblem)}</div>` : ''}</td>
+      <td>${stateCell(v)}${v.prefixProblem ? `<div class="dim" style="font-size: 11.5px; margin-top: 2px;">${esc(prefixProblemNote(v))}</div>` : ''}</td>
       <td class="nw">${lastEventCell(v.lastEvent)}</td>
       <td class="m">${esc(v.counts.sent)} / <span class="${v.counts.errors > 0 ? 'fail' : 'dim'}">${esc(v.counts.errors)}</span></td>
       <td class="row-actions"><a href="/integracje/${esc(v.row.id)}">Otwórz</a> <a href="/integracje/${esc(v.row.id)}/edytuj">Edytuj</a></td>

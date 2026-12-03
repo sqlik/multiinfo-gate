@@ -132,6 +132,16 @@ describe('grupa z problemem prefiksu w panelu', () => {
     expect(row).toContain('grupa bez prefiksu');
   });
 
+  it('lista odróżnia grupę wyłączoną od włączonej, która przestała działać: dopisek „grupa wyłączona” pod przyczyną', async () => {
+    group('Magazyn włączony', { prefix: '' });
+    group('Magazyn wyłączony', { prefix: '' }, { enabled: 0 });
+    const list = (await get('/integracje')).body;
+    const rowOf = (name: string) => list.slice(list.indexOf(name), list.indexOf('</tr>', list.indexOf(name)));
+    expect(rowOf('Magazyn wyłączony')).toContain('grupa bez prefiksu, grupa wyłączona');
+    expect(rowOf('Magazyn włączony')).toContain('grupa bez prefiksu');
+    expect(rowOf('Magazyn włączony')).not.toContain('grupa wyłączona');
+  });
+
   it('grupa bez prefiksu: strona grupy podaje przyczynę i odsyła do punktu grupa-prefiks, edycja jest dostępna', async () => {
     const id = group('Magazyn centralny', { prefix: '' });
     const detail = (await get(`/integracje/${id}`)).body;
